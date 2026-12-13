@@ -34,6 +34,9 @@
 - **Black 2, White 2 and Boundless Black 2: Dowsing Machine shows in the upper right corner** (#365), matching Black and White (#294) so the rods and close button stay visible and touchable in widescreen overworld play.
 - **Steam shortcuts: fresh `shortcuts.vdf` files end with Steam's standard `0x08 0x08` trailer, and removing a game also deletes its `<appid>p.png` portrait art.**
 - **DS games: 3D Resolution upscaling stays active when Widescreen World is off or Aspect Ratio is 4:3** (#362). Turning off Widescreen World now keeps the chosen 3D resolution (such as 720p or 1080p) inside the 4:3 screen with clean black sidebars instead of falling back to 1x 192p software 3D.
+- **DS games: overworld zoom is capped at 1.5x** (#354). At 2x zoom out, Platinum and Black exposed unloaded map chunk borders past the loaded area; capping zoom at 1.5x across all DS games (as HeartGold and SoulSilver already did) keeps the picture clean, and saved 2x settings clamp automatically to 1.5x.
+- **DS games: Pokemon cries and battle sound effects stay audible during Speed Up Waits** (#353). When Speed Up Waits speeds up automatically without Fast Forward held, FullDex now keeps live audio instead of switching to the music-only steady track.
+- **DS games: touch-cursor hint banner shows once per session.** The right-stick touch cursor hint no longer repeats on every battle turn in Boundless Black 2 and touch-only screens.
 
 ## FullDex 1.9.1 (9 December 2026)
 
