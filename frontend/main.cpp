@@ -11917,14 +11917,15 @@ int main(int argc, char** argv)
                 frostTexH = j.outH;
                 frostAllStale = true;
             }
+            const SDL_Rect full = { 0, 0, j.outW, j.outH };
             const SDL_Rect dr = { frostCanvas.x0d, frostCanvas.y0d, frostCanvas.x1d - frostCanvas.x0d, frostCanvas.y1d - frostCanvas.y0d };
             if (frostTex && frostAllStale)
-                SDL_UpdateTexture(frostTex, &dr, frostCanvas.px.data() + (size_t)dr.y * j.outW + dr.x, j.outW * 4);
+                SDL_UpdateTexture(frostTex, nullptr, frostCanvas.px.data(), j.outW * 4);
             else if (frostTex)
                 for (SDL_Rect r : frostStale)
                 {
                     SDL_Rect c;
-                    if (!SDL_IntersectRect(&r, &dr, &c)) continue;
+                    if (!SDL_IntersectRect(&r, &full, &c)) continue;
                     SDL_UpdateTexture(frostTex, &c, frostCanvas.px.data() + (size_t)c.y * j.outW + c.x, j.outW * 4);
                 }
             frostAllStale = false;
@@ -11942,14 +11943,15 @@ int main(int argc, char** argv)
                 liveTexH = j.outH;
                 liveTexStale = true;
             }
+            const SDL_Rect full = { 0, 0, j.outW, j.outH };
             const SDL_Rect dr = { liveCanvas.x0d, liveCanvas.y0d, liveCanvas.x1d - liveCanvas.x0d, liveCanvas.y1d - liveCanvas.y0d };
             if (liveTex && liveTexStale)
-                SDL_UpdateTexture(liveTex, &dr, liveCanvas.px.data() + (size_t)dr.y * j.outW + dr.x, j.outW * 4);
+                SDL_UpdateTexture(liveTex, nullptr, liveCanvas.px.data(), j.outW * 4);
             else if (liveTex)
                 for (SDL_Rect r : liveStale)
                 {
                     SDL_Rect c;
-                    if (!SDL_IntersectRect(&r, &dr, &c)) continue;
+                    if (!SDL_IntersectRect(&r, &full, &c)) continue;
                     SDL_UpdateTexture(liveTex, &c, liveCanvas.px.data() + (size_t)c.y * j.outW + c.x, j.outW * 4);
                 }
             liveTexStale = false;
