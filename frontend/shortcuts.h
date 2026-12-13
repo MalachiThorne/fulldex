@@ -162,18 +162,21 @@ inline std::string SafeFileName(const std::string& raw, const std::string& fallb
     while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
     return out.empty() ? fallback : out;
 }
-inline std::string ShortcutName(const Launcher::Game& g)
-{
-    if (!g.customName.empty()) return SafeFileName(g.customName, Title(g));
-    if (g.hack && !g.name.empty()) return SafeFileName(g.name, Title(g));
-    return SafeFileName(Title(g), "Pokemon DS " + g.code);
-}
 inline std::string ShortcutKey(const Launcher::Game& g)
 {
     if (!g.hack) return g.code;
     char suffix[16];
     snprintf(suffix, sizeof suffix, "%08x", Crc32((const uint8_t*)g.rom.data(), g.rom.size()));
     return g.code + "-" + suffix;
+}
+inline std::string ShortcutName(const Launcher::Game& g)
+{
+    const std::string base = SafeFileName(Title(g), "Pokemon DS " + g.code);
+    if (!g.customName.empty()) return SafeFileName(g.customName, base);
+    if (!g.hack) return base;
+    const std::string hackName = g.name.empty() ? std::string() : SafeFileName(g.name, "");
+    if (hackName.empty() || LauncherText::Lower(hackName) == LauncherText::Lower(base)) return base + " (" + ShortcutKey(g) + ")";
+    return hackName;
 }
 
 #ifdef _WIN32
@@ -313,7 +316,11 @@ inline std::string DesktopArg(const std::string& value)
 inline bool Supported(const Launcher::Game& g)
 {
     if (!g.known || g.platform == Launcher::N3DS) return false;
+#if defined(_WIN32) || defined(__APPLE__)
+    return !g.hack || !g.rom.empty();
+#else
     return !g.rom.empty();
+#endif
 }
 
 // Makes shortcuts for the library. Linux targets each ROM separately, including hacks. dir is
