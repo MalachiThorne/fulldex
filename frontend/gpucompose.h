@@ -61,7 +61,7 @@ public:
             if (held) DrawWide(scene, screens, outW, outH, v, smooth, *wide);
             DrawNarrowBars(scene, screens[scene.items[0].screen], outW, outH, v, scene.wide && scene.narrow, held);
             // (Otherwise the 3D in front of the picture over the bars: WideImage::liveOver.)
-            if (!held && scene.wide && scene.narrow && wide && wide->liveOver && !wide->held && !wide->placed && wide->pixels &&
+            if (!held && scene.wide && scene.narrow && wide && wide->liveOver && !wide->held && !wide->placed && !wide->centerOnly && wide->pixels &&
                 wide->w > 0 && wide->h > 0)
                 DrawLiveOver(outW, outH, v, smooth, *wide);
         }
@@ -78,8 +78,8 @@ public:
             // (Over the world, its backdrop where the world has something is left out: see
             // MergedWideCovers.)
             const bool overWorld = useWide && isFirst && !wide->placed;
-            if (el.wideOnly && !useWide) continue;
-            if (!useWide) el.holeCount = 0;
+            if (el.wideOnly && (!useWide || wide->centerOnly)) continue;
+            if (!useWide || wide->centerOnly) el.holeCount = 0;
             const float s = v.unit * el.scale;
             SDL_Rect dst;
             dst.x = (int)(v.originX + el.dx * v.unit);
@@ -190,9 +190,11 @@ public:
                     {
                         WorldColumns.resize(el.sw); WorldRows.resize(el.sh);
                         for (int i = 0; i < el.sw; i++)
-                            WorldColumns[i] = (int)std::floor(MergedWideX(v.originX + (el.sx + i + 0.5f) * v.unit, wide->w, outW, outH));
+                            WorldColumns[i] = (int)std::floor(MergedWideX(v.originX + (el.sx + i + 0.5f) * v.unit, wide->w, outW, outH, wide->centerOnly));
                         for (int i = 0; i < el.sh; i++)
-                            WorldRows[i] = (int)((v.originY + (el.sy + i + 0.5f) * v.unit) * wide->h / outH);
+                            WorldRows[i] = wide->centerOnly
+                                ? (int)((el.sy + i + 0.5f) * wide->h / 192.0f)
+                                : (int)((v.originY + (el.sy + i + 0.5f) * v.unit) * wide->h / outH);
                         worldMapReady = true;
                     }
                     const int wx = WorldColumns[x], wy = WorldRows[y];
@@ -480,8 +482,8 @@ private:
     void DrawWide(const Scene& scene, const ScreenImage screens[2], int outW, int outH, const MergedView& v, bool smooth,
         const WideImage& wide)
     {
-        const int fillX0 = (int)std::floor(MergedWideX(v.originX, wide.w, outW, outH));
-        const int fillX1 = (int)std::ceil(MergedWideX(v.originX + 256 * v.unit, wide.w, outW, outH));
+        const int fillX0 = (int)std::floor(MergedWideX(v.originX, wide.w, outW, outH, wide.centerOnly));
+        const int fillX1 = (int)std::ceil(MergedWideX(v.originX + 256 * v.unit, wide.w, outW, outH, wide.centerOnly));
         const uint32_t* px = nullptr;
         // (Not with the 3D in front of a picture (liveOver): its see-through pixels are changed here first.)
         if (wide.zcTex && !wide.placed && !wide.liveOver)
@@ -542,15 +544,24 @@ private:
         int k = 255;
         if (wide.fadeMode == 2) k = 255 * (16 - wide.fade) / 16;
         SDL_SetTextureColorMod(tex, k, k, k);
-        int x0, x1;
-        MergedViewColumns(outW, outH, x0, x1);
-        const SDL_Rect worldRect = { x0, 0, x1 - x0, outH };
+        SDL_Rect worldRect;
+        if (wide.centerOnly)
+        {
+            worldRect = { (int)std::lround(v.originX), (int)std::lround(v.originY),
+                (int)std::lround(256 * v.unit), (int)std::lround(192 * v.unit) };
+        }
+        else
+        {
+            int x0, x1;
+            MergedViewColumns(outW, outH, x0, x1);
+            worldRect = { x0, 0, x1 - x0, outH };
+        }
         SDL_RenderCopy(R, tex, nullptr, &worldRect);
         if (wide.fadeMode == 1 && wide.fade)
         {
             SDL_SetRenderDrawBlendMode(R, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(R, 255, 255, 255, 255 * wide.fade / 16);
-            SDL_RenderFillRect(R, nullptr);
+            SDL_RenderFillRect(R, wide.centerOnly ? &worldRect : nullptr);
         }
 
         const ScreenImage& top = screens[scene.items[0].screen];
@@ -566,11 +577,13 @@ private:
                 if (!MergedBlankRow(top, y)) { y++; continue; }
                 int e = y;
                 while (e < 192 && MergedBlankRow(top, e)) e++;
-                const SDL_Rect r = { 0, y0 + (int)(y * v.unit), outW, (int)(e * v.unit + 0.5f) - (int)(y * v.unit) };
+                const SDL_Rect r = { wide.centerOnly ? worldRect.x : 0, y0 + (int)(y * v.unit),
+                    wide.centerOnly ? worldRect.w : outW, (int)(e * v.unit + 0.5f) - (int)(y * v.unit) };
                 SDL_RenderFillRect(R, &r);
                 y = e;
             }
         }
+        if (wide.centerOnly) return;
         // Each row's continuation is rgb * eva / 16 + world * evb / 16 (see EdgeContinuation):
         // drawn premultiplied, with evb / 16 as the alpha that the world below is multiplied
         // by. Where the renderer can't blend that way, the usual blending comes close.

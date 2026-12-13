@@ -238,6 +238,9 @@ struct WideImage
     // Not 0: the world as it last was, held while a still picture of it covers the top screen (see main.cpp), one
     // number for each time.
     int held = 0;
+    // High-resolution 4:3 3D only (widescreen disabled or 4:3 aspect): fills the centered 256x192 top screen rect,
+    // not the side bars.
+    bool centerOnly = false;
     // While a still picture covers the top screen with the 3D layer in front of it (Black 2's badge, a trainer's
     // cut-in), this image (held 0) is what the 3D draws now: beside the picture it lies over the bars there, as
     // over the picture (see MergedHeldWorldSides for the held world).
@@ -425,9 +428,15 @@ inline MergedView MergedMakeView(int outW, int outH)
 }
 
 // An unplaced world image covers the selected view, not the window's side bars.
+// When centerOnly is set (4:3 upscaled 3D), it covers only the centered 256x192 screen rect.
 // Keep coverage tests, hole filling and both compositors in the same coordinate space.
-inline float MergedWideX(float outputX, int wideW, int outW, int outH)
+inline float MergedWideX(float outputX, int wideW, int outW, int outH, bool centerOnly = false)
 {
+    if (centerOnly)
+    {
+        const MergedView v = MergedMakeView(outW, outH);
+        return (outputX - v.originX) * wideW / std::max(1.0f, 256.0f * v.unit);
+    }
     int x0, x1;
     MergedViewColumns(outW, outH, x0, x1);
     return (outputX - x0) * wideW / std::max(1, x1 - x0);
@@ -1568,8 +1577,9 @@ inline bool MergedSharp(float scaleX, float scaleY)
 // would be drawn over the world's floor, enlarged into a line.
 inline bool MergedWideCovers(const WideImage& wide, const MergedView& v, int outW, int outH, int sx, int sy)
 {
-    const int x = (int)std::floor(MergedWideX(v.originX + (sx + 0.5f) * v.unit, wide.w, outW, outH));
-    const int y = (int)((v.originY + (sy + 0.5f) * v.unit) * wide.h / outH);
+    const int x = (int)std::floor(MergedWideX(v.originX + (sx + 0.5f) * v.unit, wide.w, outW, outH, wide.centerOnly));
+    const int y = wide.centerOnly ? (int)((sy + 0.5f) * wide.h / 192.0f)
+                                  : (int)((v.originY + (sy + 0.5f) * v.unit) * wide.h / outH);
     if (x < 0 || x >= wide.w || y < 0 || y >= wide.h) return false;
     return (wide.pixels[(size_t)y * wide.w + x] >> 24) != 0;
 }
@@ -1577,8 +1587,9 @@ inline bool MergedWideCovers(const WideImage& wide, const MergedView& v, int out
 // The world's pixel where the top screen's pixel (sx, sy) is shown (0 outside it).
 inline uint32_t MergedWidePixelAt(const WideImage& wide, const MergedView& v, int outW, int outH, int sx, int sy)
 {
-    const int x = (int)std::floor(MergedWideX(v.originX + (sx + 0.5f) * v.unit, wide.w, outW, outH));
-    const int y = (int)((v.originY + (sy + 0.5f) * v.unit) * wide.h / outH);
+    const int x = (int)std::floor(MergedWideX(v.originX + (sx + 0.5f) * v.unit, wide.w, outW, outH, wide.centerOnly));
+    const int y = wide.centerOnly ? (int)((sy + 0.5f) * wide.h / 192.0f)
+                                  : (int)((v.originY + (sy + 0.5f) * v.unit) * wide.h / outH);
     if (x < 0 || x >= wide.w || y < 0 || y >= wide.h) return 0;
     return wide.pixels[(size_t)y * wide.w + x];
 }
@@ -1747,8 +1758,8 @@ inline void MergedCompose(const Scene& scene, const ScreenImage screens[2], int 
     const bool placed = useWide && wide->placed;
     std::vector<uint32_t> wideFilled;
     const uint32_t* widePx = useWide && !placed
-        ? MergedFillWideHoles(*wide, (int)std::floor(MergedWideX(v.originX, wide->w, outW, outH)),
-              (int)std::ceil(MergedWideX(v.originX + 256 * v.unit, wide->w, outW, outH)), wideFilled)
+        ? MergedFillWideHoles(*wide, (int)std::floor(MergedWideX(v.originX, wide->w, outW, outH, wide->centerOnly)),
+              (int)std::ceil(MergedWideX(v.originX + 256 * v.unit, wide->w, outW, outH, wide->centerOnly)), wideFilled)
         : nullptr;
     std::vector<int> wcol;
     if (useWide)
@@ -1756,7 +1767,7 @@ inline void MergedCompose(const Scene& scene, const ScreenImage screens[2], int 
         wcol.resize(outW);
         for (int x = 0; x < outW; x++)
             wcol[x] = placed ? (int)std::floor((x + 0.5f - v.originX) / v.unit) - wide->baseX
-                            : std::clamp((int)MergedWideX((float)x, wide->w, outW, outH), 0, wide->w - 1);
+                            : std::clamp((int)MergedWideX((float)x, wide->w, outW, outH, wide->centerOnly), 0, wide->w - 1);
     }
 
     // Each piece with its place in the output and, for nearest-pixel drawing, the source
@@ -1774,12 +1785,12 @@ inline void MergedCompose(const Scene& scene, const ScreenImage screens[2], int 
     for (const Element& item : scene.items)
     {
         if (placed && &item == &scene.items[0]) continue;
-        if (item.wideOnly && !useWide) continue;
+        if (item.wideOnly && (!useWide || wide->centerOnly)) continue;
         Piece p;
         p.el = item;
-        // Over a widescreen world only the 2D parts of the top screen are drawn.
+        // Over a widescreen or 4:3 high-res world only the 2D parts of the top screen are drawn.
         if (useWide && !placed && pieces.empty()) p.el.drop |= LAYER_3D;
-        if (!useWide) p.el.holeCount = 0;
+        if (!useWide || wide->centerOnly) p.el.holeCount = 0;
         p.s = v.unit * p.el.scale;
         p.sx = p.s * p.el.stretchX;
         p.x0 = (int)(v.originX + p.el.dx * v.unit);
@@ -1820,7 +1831,7 @@ inline void MergedCompose(const Scene& scene, const ScreenImage screens[2], int 
     if (heldWorld) std::fill(&narrowBar[0][0], &narrowBar[0][0] + 2 * 192, 0u);
     // (Otherwise the 3D in front of the picture over the bars: WideImage::liveOver.)
     const bool liveOverBars = narrowBars && !heldWorld && scene.wide && scene.narrow && wide && wide->liveOver && !wide->held &&
-        !wide->placed && wide->pixels && wide->w > 0 && wide->h > 0;
+        !wide->placed && !wide->centerOnly && wide->pixels && wide->w > 0 && wide->h > 0;
     if (narrowBars && scene.wide && scene.narrow) MergedNarrowBands(scene, screens[scene.items[0].screen], narrowBar[0], narrowBar[1]);
 
     auto rows = [&](int ya, int yb) {
@@ -1911,24 +1922,41 @@ inline void MergedCompose(const Scene& scene, const ScreenImage screens[2], int 
         else
         {
             const int f = wide->fade, mode = wide->fadeMode;
+            const int wx0 = wide->centerOnly ? std::clamp((int)std::lround(v.originX), 0, outW) : 0;
+            const int wx1 = wide->centerOnly ? std::clamp((int)std::lround(v.originX + 256 * v.unit), 0, outW) : outW;
+            const int wy0 = wide->centerOnly ? std::clamp((int)std::lround(v.originY), 0, outH) : 0;
+            const int wy1 = wide->centerOnly ? std::clamp((int)std::lround(v.originY + 192 * v.unit), 0, outH) : outH;
             for (int y = ya; y < yb; y++)
             {
-                const uint32_t* row = widePx + (size_t)((int64_t)y * wide->h / outH) * wide->w;
                 uint32_t* dst = &out[(size_t)y * outW];
+                if (wide->centerOnly && (y < wy0 || y >= wy1))
+                {
+                    std::fill(dst, dst + outW, bg);
+                    continue;
+                }
+                if (wide->centerOnly)
+                {
+                    if (wx0 > 0) std::fill(dst, dst + wx0, bg);
+                    if (wx1 < outW) std::fill(dst + wx1, dst + outW, bg);
+                }
+                const int wy = wide->centerOnly
+                    ? std::clamp((int)((int64_t)(y - wy0) * wide->h / std::max(1, wy1 - wy0)), 0, wide->h - 1)
+                    : (int)((int64_t)y * wide->h / outH);
+                const uint32_t* row = widePx + (size_t)wy * wide->w;
                 if ((!mode || !f) && wide->liveOver)
-                    for (int x = 0; x < outW; x++)
+                    for (int x = wx0; x < wx1; x++)
                     {
                         const uint32_t c = row[wcol[x]];
                         dst[x] = (c >> 24) ? (0xFF000000 | MergedSeeThroughOverBlack(c)) : 0xFF000000;
                     }
                 else if (!mode || !f)
-                    for (int x = 0; x < outW; x++)
+                    for (int x = wx0; x < wx1; x++)
                     {
                         uint32_t c = row[wcol[x]];
                         dst[x] = (c >> 24) ? (0xFF000000 | c) : 0xFF000000;
                     }
                 else
-                    for (int x = 0; x < outW; x++)
+                    for (int x = wx0; x < wx1; x++)
                     {
                         uint32_t c = row[wcol[x]];
                         if (!(c >> 24)) c = 0;
@@ -1958,7 +1986,8 @@ inline void MergedCompose(const Scene& scene, const ScreenImage screens[2], int 
                     if (sy >= 0 && sy < 192)
                     {
                         const bool blank = MergedBlankRow(top, sy);
-                        if (blank) std::fill(dst, dst + outW, 0xFF000000);
+                        if (blank) std::fill(dst + wx0, dst + wx1, 0xFF000000);
+                        if (wide->centerOnly) continue;
                         const int left = (int)v.originX, right = (int)(v.originX + 256 * v.unit);
                         for (int side = 0; side < 2; side++)
                         {

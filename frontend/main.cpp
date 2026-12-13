@@ -15038,11 +15038,19 @@ int main(int argc, char** argv)
             ty = (int)by;
             return true;
         };
-        // Widescreen 3D: on while the overworld is running in the merged view on a wide
-        // output. It is drawn at the size of the picture, up to 1440 lines.
+        // Widescreen / high-res 4:3 3D: on while the overworld is running in the merged view.
+        // Drawn at the size of the picture, up to cfg.wideLines lines.
         static int wideFrames = 0;
+        static bool lastWantWidescreen = false;
+        const bool wantWidescreen = merged && cfg.wide && !opt.noWide && !opt.lockstep && view.width > 256.5f;
+        const bool wantHighRes43 = merged && !wantWidescreen && !opt.noWide && !opt.lockstep && cfg.wideLines > 192;
+        if (wantWidescreen != lastWantWidescreen) { wideFrames = 0; lastWantWidescreen = wantWidescreen; }
         {
-            int ww = opt.headless && opt.composeW ? opt.composeW : outW, wh = opt.headless && opt.composeH ? opt.composeH : outH;
+            const MergedView wideView = opt.headless && opt.composeW && opt.composeH ? MergedMakeView(opt.composeW, opt.composeH) : view;
+            int ww = wantHighRes43 ? std::max(256, (int)std::lround(256.0f * wideView.unit))
+                                   : (opt.headless && opt.composeW ? opt.composeW : outW);
+            int wh = wantHighRes43 ? std::max(192, (int)std::lround(192.0f * wideView.unit))
+                                   : (opt.headless && opt.composeH ? opt.composeH : outH);
             // Drawing it costs time in proportion to its size; cfg.wideLines caps its height
             // and the result is enlarged to the picture. Where it cannot keep up (drawn by the
             // processor: the
@@ -15186,17 +15194,17 @@ int main(int argc, char** argv)
             const bool bw2KeepWide = funcWatchOn && (scene.wide || (lastWideScene && frame - lastWideScene < 300) ||
                 funcWatch.Ran(bw2.battle, 2) || funcWatch.Ran(pt.battle, 2));
             const bool hgssKeepWide = !funcWatchOn && (hgssWideNow || (lastWideScene && frame - lastWideScene < 300));
-            const bool wantWide = merged && cfg.wide && !opt.noWide && !opt.lockstep && view.width > 256.5f &&
+            const bool wantWide = (wantWidescreen || wantHighRes43) &&
                 (funcWatchOn ? bw2KeepWide : hgssKeepWide);
             melonDS::Wide.Owner = wantWide ? &nds->GPU.GPU3D : nullptr;
-            melonDS::Wide.ViewWidth = view.width;
-            melonDS::Wide.BattleEntryWidth = wantWide && !funcWatchOn && scene.edgeFill && !strcmp(scene.name, "battle") && view.width >= 300 && battleWide.Opening()
+            melonDS::Wide.ViewWidth = wantWidescreen ? view.width : 256.0f;
+            melonDS::Wide.BattleEntryWidth = wantWide && wantWidescreen && !funcWatchOn && scene.edgeFill && !strcmp(scene.name, "battle") && view.width >= 300 && battleWide.Opening()
                 ? (int)std::ceil((view.width - 256) / 2) : 0;
             // (ZOOM OUT phase 1, test only: SSR_TEST_ZOOM=1.5 draws the overworld that many times smaller.)
             static const float testZoom = getenv("SSR_TEST_ZOOM") ? std::max(1.0f, (float)atof(getenv("SSR_TEST_ZOOM"))) : 1.0f;
             {
                 // ZOOM AND LOOK AROUND (ds_zoom.h): on the overworld only; back close for text, menus and battles.
-                const bool onField = wantWide && (funcWatchOn ? scene.wide : fieldActive());
+                const bool onField = wantWide && wantWidescreen && (funcWatchOn ? scene.wide : fieldActive());
                 const unsigned fl = pokeActions.Supported() ? pokeActions.Flags() : 0;
                 const bool close = !onField || !cfg.zoom || (pokeActions.Supported() && (!(fl & PK_NDS_FIELD_SCREEN) || (fl & (PK_NDS_FIELD_BATTLE | PK_NDS_FIELD_MENU)) ||
                     (cfg.zoomText && (fl & PK_NDS_FIELD_TEXT))));
@@ -15237,7 +15245,7 @@ int main(int argc, char** argv)
                     static const float testBattleZoom = getenv("SSR_TEST_BATTLE_ZOOM") ? std::max(1.0f, (float)atof(getenv("SSR_TEST_BATTLE_ZOOM"))) : 1.0f;
                     static float battleZoomNow = 1.0f;
                     static const float steps[3] = { 1.0f, 1.25f, 1.5f };
-                    const bool inBattle = wantWide && funcWatchOn && !pt.on && funcWatch.Ran(bw2.battle, 2);
+                    const bool inBattle = wantWide && wantWidescreen && funcWatchOn && !pt.on && funcWatch.Ran(bw2.battle, 2);
                     const float target = !inBattle ? 1.0f : testBattleZoom > 1 ? testBattleZoom : steps[std::clamp(cfg.battleZoom, 0, 2)];
                     if (!inBattle) battleZoomNow = 1.0f;
                     else if (!paused) battleZoomNow += (target - battleZoomNow) * 0.12f;
@@ -15247,8 +15255,8 @@ int main(int argc, char** argv)
                 melonDS::Wide.LookX = dsZoom.lookX;
                 melonDS::Wide.LookY = dsZoom.lookY;
             }
-            // (Only the Black games' views need polygons continued to the edges: see WideState.)
-            melonDS::Wide.ExtendEdges = funcWatchOn && !pt.on;
+            // (Only the Black games' wide views need polygons continued to the edges: see WideState.)
+            melonDS::Wide.ExtendEdges = wantWidescreen && funcWatchOn && !pt.on;
             melonDS::Wide.Width = ww;
             melonDS::Wide.Height = wh;
 #if defined(__ANDROID__) && defined(SSR_GPU3D)
@@ -15333,6 +15341,7 @@ int main(int argc, char** argv)
                 wideImage.h = melonDS::Wide.FrontH;
                 wideImage.serial = melonDS::Wide.FrontSerial;
                 wideImage.transparentRear = melonDS::Wide.FrontTransparentRear;
+                wideImage.centerOnly = !wantWidescreen;
                 // Fades: the game darkens or whitens its screen with the master brightness
                 // register, or with a brightness effect on the 3D layer.
                 const auto& unit = wideUnit;
@@ -15374,7 +15383,7 @@ int main(int argc, char** argv)
             // world image: bw2widebg.h.)
             scene.besideBg = 0;
             if (funcWatchOn && !pt.on && scene.wide && !scene.narrow && scene.name && !strcmp(scene.name, "battle") &&
-                wideImage.pixels && !wideImage.placed && topUnitOf() == 0)
+                wideImage.pixels && !wideImage.placed && !wideImage.centerOnly && topUnitOf() == 0)
             {
                 static std::vector<uint32_t> besidePx;
                 const ScreenImage topImage = { nds->GPU.Framebuffer[nds->GPU.FrontBuffer][singleView() ? 1 : 0].get(),
@@ -15413,7 +15422,7 @@ int main(int argc, char** argv)
             // second between its pictures, the 3D white across the view, which was held instead of the room. Nor while
             // the 3D is in front of such a picture: that 3D is the cut-in's or the badge's, not the world, and the
             // badge's case was held instead of the field.)
-            if (scene.wide && !scene.narrow && wideImage.pixels && !wideImage.placed && wideImage.w > 0 && wideImage.h > 0 &&
+            if (scene.wide && !scene.narrow && wideImage.pixels && !wideImage.placed && !wideImage.centerOnly && wideImage.w > 0 && wideImage.h > 0 &&
                 (!narrowFrame || frame - narrowFrame > 30) && !liveOver)
             {
                 if (heldFrame != frame && (!wideImage.serial || wideImage.serial != heldWorld.serial) &&
@@ -15439,7 +15448,7 @@ int main(int argc, char** argv)
                     heldFrame = frame;
                 }
             }
-            else if (!scene.wide)
+            else if (!scene.wide || wideImage.centerOnly)
             {
                 heldWorld = WideImage();
 #if defined(__ANDROID__) && defined(SSR_GPU3D)
