@@ -158,7 +158,7 @@ inline std::string DumpTitle(const std::string& path)
 // that decrypt a dump (GodMode9) usually set. Some decrypted dumps leave it clear: their exheader (the bytes
 // after the NCCH header) is plaintext, so the program ID in it is the one in the NCCH header. An encrypted
 // one's exheader is ciphertext, and the two do not match.
-inline int DumpCrypt(const std::string& path)
+inline int DumpCrypt(const std::string& path, bool* truncated = nullptr)
 {
 #ifdef _WIN32
     FILE* f = _wfopen(std::filesystem::u8path(path).wstring().c_str(), L"rb");
@@ -175,6 +175,28 @@ inline int DumpCrypt(const std::string& path)
         fseek(f, at + 0x200, SEEK_SET) == 0 && fread(ex, 1, sizeof ex, f) == sizeof ex &&
         memcmp(ex + 0x200, n + 0x118, 8) == 0;
     fclose(f);
+    if (truncated)
+    {
+        *truncated = false;
+        std::error_code ec;
+        const auto fileSize = std::filesystem::file_size(std::filesystem::u8path(path), ec);
+        // Validate only the declared file systems, so removing trailing cartridge padding stays supported.
+        if (ok && !ec && fileSize >= static_cast<uint64_t>(at) && n[0x18E] < 55)
+        {
+            const uint64_t unit = uint64_t{512} << n[0x18E];
+            const uint64_t available = (fileSize - static_cast<uint64_t>(at)) / unit;
+            const auto read32 = [&n](int offset) -> uint64_t
+            {
+                return uint64_t(n[offset]) | uint64_t(n[offset + 1]) << 8 |
+                       uint64_t(n[offset + 2]) << 16 | uint64_t(n[offset + 3]) << 24;
+            };
+            for (int offset : {0x1A0, 0x1B0}) // ExeFS, RomFS
+            {
+                const uint64_t size = read32(offset + 4);
+                if (size && read32(offset) + size > available) *truncated = true;
+            }
+        }
+    }
     if (!ok) return -1;
     return (n[0x18F] & 4) || plain ? 0 : 1;
 }
@@ -388,8 +410,10 @@ inline const Title* Check(std::string& path, bool rename = true, Hack* hack = nu
     }
     if (EndsWith(path, ".cci") && !(rename && RenameCci(path))) { Skip(path, DumpCrypt(path) < 0 && LooksLikeCia(path) ? kCia : "RENAME IT TO .3DS", 2); return nullptr; }
     if (!EndsWith(path, ".3ds")) return nullptr;
-    const int crypt = DumpCrypt(path);
+    bool truncated = false;
+    const int crypt = DumpCrypt(path, &truncated);
     if (crypt < 0) { Skip(path, LooksLikeCia(path) ? kCia : "NOT A 3DS CARTRIDGE DUMP", LooksLikeCia(path) ? 2 : 1); return nullptr; }
+    if (truncated) { Skip(path, "INCOMPLETE 3DS DUMP: THE GAME DATA ENDS AFTER THE FILE", 3); return nullptr; }
     const std::string id = DumpTitle(path);
     const Title* t = ById(id);
     Hack h;
@@ -896,11 +920,19 @@ inline std::string ProgramDir(const std::string&)
 {
     char b[PATH_MAX];
 #ifdef __APPLE__
-    // (macOS: FullDex's program in the .app's Contents/MacOS, the 3DS program in 3ds/program beside it)
     uint32_t size = sizeof b;
     char real[PATH_MAX];
     if (_NSGetExecutablePath(b, &size) != 0 || !realpath(b, real)) return "3ds/program";
-    return std::filesystem::path(real).parent_path().string() + "/3ds/program";
+    const auto bin = std::filesystem::path(real).parent_path();
+    const auto contents = bin.parent_path();
+    if (bin.filename() == "MacOS" && contents.filename() == "Contents" &&
+        contents.parent_path().extension() == ".app")
+    {
+        const auto bundled = contents / "Resources" / "3ds" / "program";
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(bundled / "pokemon-oras", ec)) return bundled.string();
+    }
+    return (bin / "3ds" / "program").string();
 #endif
     const ssize_t n = readlink("/proc/self/exe", b, sizeof b - 1);
     if (n <= 0) return "3ds/program";

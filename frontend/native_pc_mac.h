@@ -33,7 +33,16 @@ inline std::string NativeToolsDir(const std::string& appDir)
 }
 inline bool NativeIsHgss(const std::string& code) { return !code.compare(0, 3, "IPK") || !code.compare(0, 3, "IPG"); }
 inline bool NativeIsPlat(const std::string& code) { return !code.compare(0, 3, "CPU"); }
-inline std::string NativeWorkDir(const std::string& appDir, const std::string& code) { return appDir + (NativeIsHgss(code) ? "/ds/builder/work-hgss" : NativeIsPlat(code) ? "/ds/builder/work-plat" : "/ds/builder/work"); }
+inline std::string NativeWorkDir(const std::string& appDir, const std::string& code)
+{
+    const char* sub = NativeIsHgss(code) ? "/work-hgss" : NativeIsPlat(code) ? "/work-plat" : "/work";
+    // wabt-1.0.37's CMake/Ninja rule double-escapes spaces in --work paths, so avoid ~/Library/Application Support.
+    if (const char* home = getenv("HOME"); home && *home && strchr(home, ' ') == nullptr)
+        return std::string(home) + "/Library/Caches/FullDexNativeBuilder" + sub;
+    if (appDir.find(' ') == std::string::npos)
+        return appDir + "/ds/builder" + sub;
+    return std::string("/tmp/fulldex-native-work-") + std::to_string(static_cast<unsigned long>(getuid())) + sub;
+}
 inline std::string NativePcDir(const std::string& appDir, const std::string& code) { return appDir + "/ds/native/" + NativeFolder(code); }
 inline bool NativeHaveTools(const std::string& appDir)
 {
