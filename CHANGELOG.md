@@ -33,6 +33,7 @@
 - **Windows and macOS: desktop shortcuts work for DS ROM hacks** (#350). Creating a desktop shortcut for a ROM hack now launches it directly with `--rom` using a safe filename and distinct key instead of failing.
 - **Black 2, White 2 and Boundless Black 2: Dowsing Machine shows in the upper right corner** (#365), matching Black and White (#294) so the rods and close button stay visible and touchable in widescreen overworld play.
 - **Steam shortcuts: fresh `shortcuts.vdf` files end with Steam's standard `0x08 0x08` trailer, and removing a game also deletes its `<appid>p.png` portrait art.**
+- **DS games: 3D Resolution upscaling stays active when Widescreen World is off or Aspect Ratio is 4:3** (#362). Turning off Widescreen World now keeps the chosen 3D resolution (such as 720p or 1080p) inside the 4:3 screen with clean black sidebars instead of falling back to 1x 192p software 3D.
 
 ## FullDex 1.9.1 (9 December 2026)
 
