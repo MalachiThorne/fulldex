@@ -49,6 +49,7 @@ struct Gen5Funcs
     // The bar of Poke Balls (each side's party) that slides in as a trainer battle starts,
     // across the places of the HP boxes: made, its task each frame, removed.
     int ballBarCreate = -1, ballBarTask = -1, ballBarDelete = -1;
+    int dowsing = -1, dowsingSub = -1; // the Dowsing Machine's rods on the touch screen (#365)
     std::vector<int> weatherObj; // the weathers with particles (see Scene::weatherObj)
 
     // (main.cpp's lookup: the names it finds are added to names, the functions to watch.)
@@ -112,6 +113,8 @@ struct Gen5Funcs
         bw2.ballBarCreate = bw2Find("BtlvBGauge_Create");
         bw2.ballBarTask = bw2Find("BtlvBGauge_SlideTask");
         bw2.ballBarDelete = bw2Find("BtlvBGauge_Delete");
+        bw2.dowsing = bw2Find("Dowsing_Update");
+        bw2.dowsingSub = bw2Find("FieldSubscreen_Dowsing_Update");
         for (const char* f : { "BtlvCore_WaitLevelUpWin", "BtlvCore_WaitLevelUpStats", "BtlvCore_WaitCloseLevelUpWin" })
             bw2.levelUpWin.push_back(bw2Find(f));
         // The weathers with particles, each running in its own overlay (75: snow, 76: rain, 77:
@@ -915,8 +918,19 @@ struct Gen5ScenePicker
             only("top", 0);
             sc.wide = worldWide;
             sc.weatherObj = weatherParticles();
+            if (funcWatch.Ran(bw2.dowsing, 2) || funcWatch.Ran(bw2.dowsingSub, 2))
+            {
+                // The Dowsing Machine: the rods and close button on the touch screen as a
+                // touchable panel in the upper right corner (same as Black and White, #294 / #365).
+                Element p = Crop(1, 0, 0, 256, 192);
+                p.scale = wideView ? 0.42f : 0.36f;
+                p.dx = viewRight - 4 - 256 * p.scale;
+                p.dy = 4;
+                p.border = true;
+                sc.items.push_back(p);
+            }
             // (Boundless Black 2's DexNav search: what it is searching for, from the touch screen.)
-            if (boundlessPresentation) DexNavSearchPieces(sc, wideView, viewRight, screens);
+            else if (boundlessPresentation) DexNavSearchPieces(sc, wideView, viewRight, screens);
         }
         else if (funcWatch.Ran(bw2.bag, 2))
             sc = BagScene(viewWidth, screens);
