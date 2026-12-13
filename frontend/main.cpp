@@ -1922,8 +1922,8 @@ struct Settings : OptionalFeatures
     bool fastLock = false; // pause-menu FAST FORWARD, retained for the next launch
     bool autoState = true, autoResume = true; // (on for a new player: Continue opens where they left; the in-game save is kept)
     int screenFilter=0;
-    int hudLayout=0; // HUD LAYOUT (from PokeDaisy 1.7.1's HUD presets): 0 COLUMN (the cards and the minimap down the left), 1 CORNERS (the minimap top right), 2 PARTY ONLY, 3 MAP ONLY
-    bool companionOverlay=false,partyHud=true; // (the HUD on for a new player: the companion is seen from the start)
+    int hudLayout=0; // HUD LAYOUT (when both party and map are on): 0 COLUMN (map under party down the left), 1 CORNERS (map top right)
+    bool companionOverlay=false,partyHud=true,mapHud=true,mapHudSet=false; // (both on for a new player: the companion is seen from the start)
     float companionX=-1,companionY=-1; // (where the Companion Window was dragged; -1: its own place)
     float hudX=-1,hudY=-1,mapX=-1,mapY=-1; // (where the HUD's cards and its minimap were dragged, as parts of the screen; -1: their own places)
     // STATUS BAR: a slim strip at the top while you play: the area, Poke Balls, the time, the battery.
@@ -2086,13 +2086,14 @@ struct Settings : OptionalFeatures
             else if (k == "companion_pos") { if (sscanf(v.c_str(), "%f,%f", &companionX, &companionY) != 2 || companionX > 1 || companionY > 1) companionX = companionY = -1; }
             else if (k == "hud_pos") { if (sscanf(v.c_str(), "%f,%f", &hudX, &hudY) != 2 || hudX > 1 || hudY > 1) hudX = hudY = -1; }
             else if (k == "hud_map_pos") { if (sscanf(v.c_str(), "%f,%f", &mapX, &mapY) != 2 || mapX > 1 || mapY > 1) mapX = mapY = -1; }
-            else if (k == "party_hud") partyHud=v=="1";
+            else if (k == "party_hud") { partyHud=v=="1"; if (!mapHudSet && !partyHud) mapHud=false; }
+            else if (k == "map_hud") { mapHud=v=="1"; mapHudSet=true; }
             else if (k == "status_bar") statusBar=v=="1";
             else if (k == "web_companion") webCompanion=v=="1";
             else if (k == "live_glass") liveGlass=v=="1";
             else if (k == "ui_size") uiSize=v;
             else if (k == "screen_filter") screenFilter=std::clamp(atoi(v.c_str()),0,2);
-            else if (k == "hud_layout") hudLayout=std::clamp(atoi(v.c_str()),0,3);
+            else if (k == "hud_layout") { int hl=std::clamp(atoi(v.c_str()),0,3); if (!mapHudSet && partyHud && hl==2) { mapHud=false; hudLayout=0; } else if (!mapHudSet && partyHud && hl==3) { partyHud=false; mapHud=true; hudLayout=0; } else hudLayout=std::clamp(hl,0,1); }
             else if (k == "smart_fast") smartFast = v=="1";
             else if (k == "busy_fast") busyFast = v=="1";
             else if (k == "music_through_jingles") musicThroughJingles = v=="1";
@@ -2242,12 +2243,13 @@ struct Settings : OptionalFeatures
         if (hudX >= 0 && hudY >= 0) f << "hud_pos=" << hudX << "," << hudY << "\n";
         if (mapX >= 0 && mapY >= 0) f << "hud_map_pos=" << mapX << "," << mapY << "\n";
         f << "party_hud=" << partyHud << "\n";
+        f << "map_hud=" << mapHud << "\n";
         f << "status_bar=" << statusBar << "\n";
         f << "web_companion=" << webCompanion << "\n";
         f << "live_glass=" << liveGlass << "\n";
         f << "ui_size=" << uiSize << "\n";
         f << "screen_filter=" << screenFilter << "\n";
-        f << "hud_layout=" << hudLayout << "\n";
+        f << "hud_layout=" << std::clamp(hudLayout, 0, 1) << "\n";
         if (!gbaLcd.empty()) f << "gba_lcd=" << gbaLcd << "\n";
         SaveExtras(f);
         f << "smart_fast=" << smartFast << "\n";
@@ -7076,7 +7078,7 @@ int main(int argc, char** argv)
     std::vector<uint32_t> splitPx;
     unsigned splitDrawnVersion = ~0u;
     int splitDrawnTab = -1, splitBarFor = -1, splitTabRects[6][4] = {};
-    auto liveCompanionWanted = [&]() {return cfg.perfectIvs||cfg.noEvs||cfg.liveCompanion||cfg.webCompanion||WebCompanion::On()||cfg.companionOverlay||cfg.partyHud||cfg.statusBar||nuzlocke.Enabled()||shinyHunt.Enabled()||cfg.levelCapWarn||DsDisplayState::Mode(secondDisplay.State())==4
+    auto liveCompanionWanted = [&]() {return cfg.perfectIvs||cfg.noEvs||cfg.liveCompanion||cfg.webCompanion||WebCompanion::On()||cfg.companionOverlay||cfg.partyHud||cfg.mapHud||cfg.statusBar||nuzlocke.Enabled()||shinyHunt.Enabled()||cfg.levelCapWarn||DsDisplayState::Mode(secondDisplay.State())==4
                                              ||(splitCompanion&&DsDisplayState::Mode(secondDisplay.State())==2);};
     // The live companion (COMPANION WINDOW, HUD, STATUS BAR): its picture from the latest read, the
     // window's tab (Battle while a battle runs, then back) and where it was drawn, for taps.
@@ -7554,7 +7556,7 @@ int main(int argc, char** argv)
         M_COMPANION, M_CPARTY, M_CBAG, M_CDEX, M_CLOCATION, M_CMAP, M_CMAP_AREA, M_CENCOUNTERS, M_REFERENCE, M_REFERENCE_KIND, M_REFERENCE_QUERY, M_CPOCKET, M_CDEX_FILTER, M_CDEX_TYPE, M_CDEX_SEARCH, M_CBATTLE, M_CGUIDE, M_CGUIDE_REVEAL, M_CGUIDE_NEXT, M_CGUIDE_HERE, M_NUZLOCKE, M_RUN_ENABLED, M_RUN_RESET, M_RUN_RESET_CONFIRM, M_SHINY, M_SHINY_ON, M_SHINY_ADD, M_SHINY_TARGET, M_SHINY_RESET, M_SPOILERS, M_QUICK_ACTIONS, M_OPEN_PC, M_FLY, M_HUB_SAVE, M_HUB_LOAD, M_HUB_CHEATS, M_HUB_FAST, M_HUB_SETTINGS, M_HUB_QUIT,
         M_QUIT_YES, M_RESET_YES, // (QUIT GAME / RESET GAME asked first: PAGE_QUIT_CONFIRM)
         M_SHORTCUTS, // (CONTROLS: Fulldex's own four shortcuts, opening KEYS AND BUTTONS at them)
-        M_EXTRAS, M_EXTRA0=92000, M_EXTRA_END=92007, M_PLAYBACK=93000, M_FAST_SPEED, M_SMART_FAST, M_SLOW_MOTION, M_CLOCK_SHIFT, M_REWIND_MB, M_REWIND, M_TURBO_A, M_SCREEN_FILTER, M_COMPANION_OVERLAY, M_PARTY_HUD, M_STATUS_BAR, M_WEB_COMPANION, M_LIVE_GLASS, M_FAST_BUTTON, M_ZOOM, M_ZOOM_TEXT, M_BATTLEZOOM,
+        M_EXTRAS, M_EXTRA0=92000, M_EXTRA_END=92007, M_PLAYBACK=93000, M_FAST_SPEED, M_SMART_FAST, M_SLOW_MOTION, M_CLOCK_SHIFT, M_REWIND_MB, M_REWIND, M_TURBO_A, M_SCREEN_FILTER, M_COMPANION_OVERLAY, M_PARTY_HUD, M_MAP_HUD, M_STATUS_BAR, M_WEB_COMPANION, M_LIVE_GLASS, M_FAST_BUTTON, M_ZOOM, M_ZOOM_TEXT, M_BATTLEZOOM,
         M_STATES, M_SLOT_SAVE, M_SLOT_LOAD, M_SLOT_PREVIOUS, M_UNDO_LOAD, M_RETRY_BATTLE, M_AUTO_STATE, M_AUTO_RESUME, M_BUSY_FAST, M_MUSIC_JINGLES, M_UNDO_TURN, M_CBOXES, M_HUD_LAYOUT,
         M_KEY0=94000, M_KEY_LAYER=94900, M_KEY_SPACE, M_KEY_DEL, M_KEY_DONE, M_KEY_SYMBOLS, // (the keyboard's keys, Menu::keyGrid: SEARCH, the log in)
         M_FLY0=96000, M_FREEFLIGHT=95990, M_CFORM0=97000, M_RELEARN0=99500, M_FORGET0=99600, M_EDIT0=99700, M_ITEMCOUNT=99780, M_MONEY=99781, M_CPARTY0=80000, M_CDEX0=81000, M_CITEM0=83000, M_RRESULT0=86000, M_SLOT0=90000, M_GUIDE0=91000, M_CGUIDE_GYM0=91100,
@@ -8719,13 +8721,18 @@ int main(int argc, char** argv)
                 for (const auto& pocket : cv.pockets) itemsTotal += pocket.total;
                 // (The live companion, on or off: first, as the thing most often changed here.)
                 section("WHILE YOU PLAY", Glass::I_WINDOW);
-                toggle(M_PARTY_HUD, "HUD", Glass::I_PEOPLE, Menu::P_NONE, cfg.partyHud,
-                       "Your party's levels and HP, and a small map with you on it, in a corner while you play.", "Hidden while the Companion Window is on.");
-                if (cfg.partyHud)
+                toggle(M_PARTY_HUD, "COMPANION PARTY", Glass::I_PEOPLE, Menu::P_NONE, cfg.partyHud,
+                       "Your party's levels and HP in a corner while you play.", "Hidden while the Companion Window is on.");
+                toggle(M_MAP_HUD, "COMPANION MAP", Glass::I_GLOBE, Menu::P_NONE, cfg.mapHud,
+                       "A small map with you on it in a corner while you play.", "Hidden while the Companion Window is on.");
+                if (cfg.partyHud && cfg.mapHud)
                 {
-                    picker(M_HUD_LAYOUT, "HUD LAYOUT", Glass::I_GRID, Menu::P_NONE, { "COLUMN", "CORNERS", "PARTY ONLY", "MAP ONLY" }, std::clamp(cfg.hudLayout, 0, 3),
-                           "Where the HUD goes: the party and the minimap down the left, the minimap in the top right corner, or only one of them.",
+                    picker(M_HUD_LAYOUT, "HUD LAYOUT", Glass::I_GRID, Menu::P_NONE, { "COLUMN", "CORNERS" }, std::clamp(cfg.hudLayout, 0, 1),
+                           "Where the map goes when both are on: under the party down the left, or in the top right corner.",
                            "As PokeDaisy's HUD layouts.");
+                }
+                if (cfg.partyHud || cfg.mapHud)
+                {
                     add(M_HUD_RESET, "RESET POSITION", "");
                     menu.items.back().icon = Glass::I_PEOPLE;
                     menu.items.back().kind = Menu::K_ACTION;
@@ -12704,7 +12711,7 @@ int main(int argc, char** argv)
                     }
                     // (The phone's own buttons first, even under the window or the counter.)
                     if(!menu.open&&ev.type==SDL_FINGERDOWN&&!(touchPad.visible&&touchPad.HitButton(fx,fy)!=TouchPad::NONE)&&
-                       ((cfg.showFps&&fpsTouch(fx,fy))||(cfg.companionOverlay&&liveTouch(fx,fy))||(cfg.partyHud&&!cfg.companionOverlay&&hudTouch(fx,fy))))
+                       ((cfg.showFps&&fpsTouch(fx,fy))||(cfg.companionOverlay&&liveTouch(fx,fy))||((cfg.partyHud||cfg.mapHud)&&!cfg.companionOverlay&&hudTouch(fx,fy))))
                     {overlayFinger=true;overlayFingerId=ev.tfinger.fingerId;continue;}
                     // The pause menu takes taps on itself: a row is chosen and used at once (a
                     // setting changes: the left part of the box back, the rest forward); a tap
@@ -12849,7 +12856,7 @@ int main(int argc, char** argv)
                     int x=0,y=0,ow=0,oh=0,ww=0,wh=0;SDL_GetRendererOutputSize(renderer,&ow,&oh);SDL_GetWindowSize(window,&ww,&wh);
                     if(!menu.open&&ww>0&&wh>0&&((cfg.showFps&&fpsTouch((float)ev.button.x*ow/ww,(float)ev.button.y*oh/wh))||
                        (cfg.companionOverlay&&liveTouch((float)ev.button.x*ow/ww,(float)ev.button.y*oh/wh))||
-                       (cfg.partyHud&&!cfg.companionOverlay&&hudTouch((float)ev.button.x*ow/ww,(float)ev.button.y*oh/wh))))
+                       ((cfg.partyHud||cfg.mapHud)&&!cfg.companionOverlay&&hudTouch((float)ev.button.x*ow/ww,(float)ev.button.y*oh/wh))))
                     {overlayMouse=true;(void)x;(void)y;}
                     // A quick click can go down and up between two frames, and the game, which reads the
                     // touch screen once a frame, never saw it (the Pokeathlon's START did nothing): a
@@ -13898,6 +13905,7 @@ int main(int argc, char** argv)
             case M_RUN_RESET_CONFIRM:nuzlockeWriteFailed=!nuzlocke.Reset();goPage(PAGE_NUZLOCKE,M_RUN_ENABLED);hit=-1;break;
             case M_COMPANION_OVERLAY:cfg.companionOverlay=!cfg.companionOverlay;cfg.Save(opt.config);readCompanion();break;
             case M_PARTY_HUD:cfg.partyHud=!cfg.partyHud;cfg.Save(opt.config);readCompanion();break;
+            case M_MAP_HUD:cfg.mapHud=!cfg.mapHud;cfg.mapHudSet=true;cfg.Save(opt.config);readCompanion();break;
             case M_STATUS_BAR:cfg.statusBar=!cfg.statusBar;cfg.Save(opt.config);readCompanion();break;
             case M_WEB_COMPANION:
                 cfg.webCompanion=!cfg.webCompanion;cfg.Save(opt.config);
@@ -13925,7 +13933,7 @@ int main(int argc, char** argv)
                 fprintf(stderr, "[settings] settings for: %s\n", cfg.gamePath.empty() ? "all games" : "this game");
                 break;
             case M_SCREEN_FILTER:cfg.screenFilter=(cfg.screenFilter+(dir<0?2:1))%3;cfg.Save(opt.config);break;
-            case M_HUD_LAYOUT:cfg.hudLayout=(cfg.hudLayout+(dir<0?3:1))%4;cfg.hudX=cfg.hudY=cfg.mapX=cfg.mapY=-1;cfg.Save(opt.config);break;
+            case M_HUD_LAYOUT:cfg.hudLayout=(cfg.hudLayout+1)%2;cfg.hudX=cfg.hudY=cfg.mapX=cfg.mapY=-1;cfg.Save(opt.config);break;
             case M_PLAYBACK:goPage(PAGE_PLAYBACK,M_FAST_SPEED);hit=-1;break;
             case M_FAST_BUTTON:
                 cfg.fastButtonToggle = !cfg.fastButtonToggle; cfg.Save(opt.config); fastButton.Block(); break;
@@ -18051,7 +18059,7 @@ int main(int argc, char** argv)
             const int want = cfg.liveGlass ? glassMax : 1;
             if (Glass::Live().maxArea != want) { std::lock_guard<std::mutex> holdGlass(Glass::Live().lock); Glass::Live().maxArea = want; Glass::Live().wanted.clear(); liveKey.clear(); }
         }
-        if (!menu.open && (cfg.companionOverlay || cfg.partyHud || cfg.statusBar) && companionSnapshot.ready && !opt.headless)
+        if (!menu.open && (cfg.companionOverlay || cfg.partyHud || cfg.mapHud || cfg.statusBar) && companionSnapshot.ready && !opt.headless)
         {
             // (FULLDEX_PERF_LOG: what each part of the overlay costs when it is drawn, and how often.)
             static const bool hudPerf = getenv("FULLDEX_PERF_LOG") != nullptr;
@@ -18098,8 +18106,10 @@ int main(int argc, char** argv)
             }
             long long avoidSum = 0;
             for (const auto& r : avoid) avoidSum = avoidSum * 31 + r[0] + r[1] * 7 + r[2] * 13 + r[3] * 17;
+            const bool hudAny = cfg.partyHud || cfg.mapHud;
+            const int hudMode = std::clamp(cfg.hudLayout, 0, 1);
             char key[256];
-            snprintf(key, sizeof(key), "%d%d%d %dx%d %d %lld", (int)cfg.companionOverlay, (int)cfg.partyHud, (int)cfg.statusBar, outW, outH, (int)lg.Ready(canvas), avoidSum);
+            snprintf(key, sizeof(key), "%d%d%d%d%d %dx%d %d %lld", (int)cfg.companionOverlay, (int)cfg.partyHud, (int)cfg.mapHud, hudMode, (int)cfg.statusBar, outW, outH, (int)lg.Ready(canvas), avoidSum);
             bool panelsNew = false;
             if (hudRedraw || (dragHud && liveDragged)) { hudRedraw = false; liveKey.clear(); }
             if (liveKey != key || liveCanvas.w != outW || liveCanvas.h != outH)
@@ -18114,20 +18124,22 @@ int main(int argc, char** argv)
             }
             float hk = std::max(0.42f, std::min(outW, outH) / 720.0f * UiScale());
             // (A phone, its screen small and sharp: half as large again, so its writing can be read.)
-            if (cfg.partyHud && !cfg.companionOverlay && !avoid.empty()) hk *= 1.5f;
+            if (hudAny && !cfg.companionOverlay && !avoid.empty()) hk *= 1.5f;
             // (The HUD's column: below the phone's L button and above its D-pad, the cards and the
             // minimap made smaller to fit there, the minimap left out if they would be too small.)
             int hudTop = (int)std::lround(16 * hk), hudLeft = -1;
-            bool hudMap = true;
-            if (cfg.partyHud && !cfg.companionOverlay && !avoid.empty())
+            bool hudMap = cfg.mapHud;
+            if (hudAny && !cfg.companionOverlay && !avoid.empty())
             {
                 int bottom = outH - (int)std::lround(16 * hk);
                 LiveBand(0, (int)std::lround(160 * hk), outH, (int)std::lround(10 * hk), hudTop, bottom);
                 // (A phone: beside its buttons down the left, rather than crammed between them, where
                 // the cards' writing was a millimetre high.)
+                const int n = cfg.partyHud ? (int)liveView.party.size() : 0;
+                const float mapUnit = (hudMap && !liveView.map.empty() && (!cfg.partyHud || hudMode == 0)) ? 132.0f : 0.0f;
+                const float partyUnit = cfg.partyHud ? n * 52.0f + 4.0f : 0.0f;
+                const float want = std::max(1.0f, partyUnit + mapUnit);
                 {
-                    const int n = (int)liveView.party.size();
-                    const float want = n * 52.0f + 4 + (liveView.map.empty() ? 0 : 132);
                     if ((bottom - hudTop) < want * hk)
                     {
                         int edge = 0;
@@ -18138,13 +18150,11 @@ int main(int argc, char** argv)
                         if (edge > 0 && b2 - t2 > bottom - hudTop) { hudLeft = nx; hudTop = t2; bottom = b2; }
                     }
                 }
-                const int n = (int)liveView.party.size();
-                const float unit = n * 52.0f + 4 + (liveView.map.empty() ? 0 : 132);
                 const float room = (float)std::max(0, bottom - hudTop);
-                if (room / unit < hk)
+                if (room / want < hk)
                 {
-                    hk = room / unit;
-                    if (hk < 0.42f && !liveView.map.empty()) { hudMap = false; hk = std::min(std::max(0.42f, std::min(outW, outH) / 720.0f), room / (n * 52.0f + 4)); }
+                    hk = room / want;
+                    if (hk < 0.42f && cfg.partyHud && hudMap && !liveView.map.empty()) { hudMap = false; hk = std::min(std::max(0.42f, std::min(outW, outH) / 720.0f), room / std::max(1.0f, partyUnit)); }
                     hk = std::max(hk, 0.3f);
                 }
             }
@@ -18220,7 +18230,7 @@ int main(int argc, char** argv)
                 drawPart(0, k, [&] { CompanionWindow(liveCanvas, liveView, liveTab, liveTabRects, livePanel, false, sceneBattle); });
                 hudMark(1);
             }
-            else if (cfg.partyHud)
+            else if (hudAny)
             {
                 // (The cards: each one's icon, level and HP.)
                 std::string k;
@@ -18228,13 +18238,13 @@ int main(int argc, char** argv)
                     k += m.name + ' ' + std::to_string(m.level) + ' ' + std::to_string(m.hp) + '/' + std::to_string(m.maxHp) + (m.egg ? "e" : "") +
                         std::to_string(m.iconW) + ' ' + std::to_string(m.icon.empty() ? 0u : m.icon[m.icon.size() / 2]) + ';';
                 k += std::to_string(hudTop) + ' ' + std::to_string(hk) + ' ' + std::to_string(hudLeft);
-                // (HUD LAYOUT: PARTY ONLY leaves the minimap out, MAP ONLY the cards; CORNERS puts the minimap in the top right.)
-                const int layout = std::clamp(cfg.hudLayout, 0, 3);
+                // (COMPANION PARTY and COMPANION MAP are independent; HUD LAYOUT chooses COLUMN or CORNERS when both are on.)
+                const bool showParty = cfg.partyHud;
                 // (Cards dragged somewhere: drawn there, kept on the screen. The minimap follows them in
                 // COLUMN until it is dragged itself.)
                 const int cardW = (int)std::lround(132 * hk), cardsH = std::max(0, (int)liveView.party.size() * ((int)std::lround(46 * hk) + (int)std::lround(6 * hk)) - (int)std::lround(6 * hk));
                 overlayW = outW; overlayH = outH;
-                if (cfg.hudX >= 0 && cfg.hudY >= 0)
+                if (showParty && cfg.hudX >= 0 && cfg.hudY >= 0)
                 {
                     hudLeft = std::clamp((int)std::lround(cfg.hudX * outW), 0, std::max(0, outW - cardW));
                     hudTop = std::clamp((int)std::lround(cfg.hudY * outH), 0, std::max(0, outH - cardsH));
@@ -18242,17 +18252,16 @@ int main(int argc, char** argv)
                 k += ' ' + std::to_string(hudTop) + ' ' + std::to_string(hudLeft);
                 {
                     const int cl = hudLeft >= 0 ? hudLeft : (int)std::lround(16 * hk);
-                    if (layout != 3 && cardsH > 0) { hudRect[0][0] = cl; hudRect[0][1] = hudTop; hudRect[0][2] = cardW; hudRect[0][3] = cardsH; }
+                    if (showParty && cardsH > 0) { hudRect[0][0] = cl; hudRect[0][1] = hudTop; hudRect[0][2] = cardW; hudRect[0][3] = cardsH; }
                     else hudRect[0][2] = 0;
                 }
-                if (layout != 3) drawPart(0, k, [&] { PartyHud(liveCanvas, liveView, hudTop, hk, hudLeft); });
+                if (showParty) drawPart(0, k, [&] { PartyHud(liveCanvas, liveView, hudTop, hk, hudLeft); });
                 else drawPart(0, "none", [&] {});
                 hudMark(1);
-                if (layout == 2) hudMap = false;
                 // (The minimap: which map, and where on it you are, to a quarter of its pixels.)
-                int top = layout == 3 ? hudTop : hudTop + (int)liveView.party.size() * ((int)std::lround(46 * hk) + (int)std::lround(6 * hk)) + (int)std::lround(4 * hk);
+                int top = !showParty ? hudTop : hudTop + (int)liveView.party.size() * ((int)std::lround(46 * hk) + (int)std::lround(6 * hk)) + (int)std::lround(4 * hk);
                 int mapLeft = hudLeft >= 0 ? hudLeft : (int)std::lround(16 * hk);
-                if (layout == 1)
+                if (showParty && hudMode == 1)
                 {
                     const int mw = (int)std::lround(132 * hk), margin = (int)std::lround(16 * hk);
                     int right = outW - margin;
@@ -18273,7 +18282,7 @@ int main(int argc, char** argv)
                 char mk[112];
                 snprintf(mk, sizeof(mk), "%d %d %d %.3f %dx%d %u %d %d", top, hudLeft, (int)hudMap, hk, liveView.mapW, liveView.mapH, liveView.map.empty() ? 0u : liveView.map[liveView.map.size() / 3],
                     (int)std::floor(liveView.markerX * liveView.mapW * 4), (int)std::floor(liveView.markerY * liveView.mapH * 4));
-                drawPart(1, std::string(mk) + ' ' + std::to_string(mapLeft) + ' ' + std::to_string(layout), [&] { if (hudMap) MiniMap(liveCanvas, liveView, mapLeft, top, (int)std::lround(132 * hk), hk); });
+                drawPart(1, hudMap ? std::string(mk) + ' ' + std::to_string(mapLeft) + ' ' + std::to_string(hudMode) : std::string("none"), [&] { if (hudMap) MiniMap(liveCanvas, liveView, mapLeft, top, (int)std::lround(132 * hk), hk); });
                 hudMark(2);
             }
             else hudMark(1);
@@ -18284,7 +18293,7 @@ int main(int argc, char** argv)
                 hudMark(3);
             }
             if (!cfg.companionOverlay) livePanel[2] = 0;
-            if (cfg.companionOverlay || !cfg.partyHud) hudRect[0][2] = hudRect[1][2] = 0;
+            if (cfg.companionOverlay || !hudAny) hudRect[0][2] = hudRect[1][2] = 0;
             // (The glass to read back, and to frost: every part's.)
             lg.want.clear();
             lg.panels.clear();
