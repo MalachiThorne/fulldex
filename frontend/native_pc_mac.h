@@ -414,6 +414,7 @@ inline std::string NativePcProgram(const std::string& appDir, const Launcher::Ga
 inline bool NativePcPlay(const std::string& exe, const Launcher::Game& g, const std::string& save, const char* lang, const std::string& title)
 {
     const std::string dir = std::filesystem::path(exe).parent_path().string(), logPath = dir + "/native.log";
+    NativeFirmware::Ensure(dir); // (native_firmware.h)
     const std::vector<std::string> env = NativeEnv({ { "FULLDEX_ROM", g.rom }, { "FULLDEX_SAVE", save }, { "FULLDEX_LANG", lang }, { "FULLDEX_TITLE", title } });
     std::vector<char*> envp;
     for (const std::string& e : env) envp.push_back(const_cast<char*>(e.c_str()));

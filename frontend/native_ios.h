@@ -26,6 +26,7 @@
 #endif
 
 #include "launcher.h"
+#include "native_firmware.h"
 
 extern "C" int eidos_fulldex_start(void* window, const char* game_lib, const char* dir, const char* rom, const char* save,
                                    const char* lang, const char* log);
@@ -170,6 +171,7 @@ inline bool PlayNtr(const std::string& dir, const std::string& lib, const Launch
             std::filesystem::copy_file(fw / f, std::filesystem::path(dir) / f, std::filesystem::copy_options::overwrite_existing, ec);
     if (!std::filesystem::exists(std::filesystem::path(dir) / "firmware.bin", ec) && std::filesystem::exists(fw / "firmware.bin", ec))
         std::filesystem::copy_file(fw / "firmware.bin", std::filesystem::path(dir) / "firmware.bin", ec);   // (then the game's, kept)
+    NativeFirmware::Ensure(dir); // (none beside the framework either: the default, native_firmware.h)
     std::string load = lib;
 #ifdef SSR_ANDROID_NATIVE_DS
     // (Android loads code only from the app's own internal storage: the library copied there first)

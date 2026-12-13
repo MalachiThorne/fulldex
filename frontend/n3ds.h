@@ -21,6 +21,7 @@
 // dump of its game (ModsHackOf), and one made into a .3ds told from its game by the title in its icon
 // (SameIdHack); each in a folder of its own, with a save of its own.
 #pragma once
+#include "native_firmware.h" // (native programs: the DS settings file they need, n3ds_setup.h, native_pc_linux.h, native_pc_mac.h)
 #include "thread_release.h" // (n3ds_setup.h's background tasks; included out here, as n3ds_setup.h is read inside namespace N3ds)
 #include <algorithm>
 #include <chrono>

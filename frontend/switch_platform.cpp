@@ -41,6 +41,7 @@
 #ifdef SSR_UPDATER
 #include "updater.h"
 #include "cover_art.h"
+#include "native_firmware.h"
 #endif
 #endif
 #ifdef SSR_PC_ART
@@ -1658,6 +1659,7 @@ static std::string NativeDsProgram(const Launcher::Game& g)
 static bool StartNativeDs(const Launcher::Game& g, const std::string& nro)
 {
     if (!envHasNextLoad()) return true; // (no homebrew loader: played here)
+    NativeFirmware::Ensure(nro.substr(0, nro.rfind('/'))); // (a game built and started for the first time: native_firmware.h)
     const std::string args = "\"" + nro + "\" \"FULLDEX_ROM=" + g.rom + "\" \"FULLDEX_SAVE=" + SavePath(g) + "\"" +
         (g_self.empty() ? std::string() : " \"FULLDEX_RETURN=" + g_self + "\"") +
         " \"FULLDEX_LANG=" + N3ds::MenuLanguage() + "\""; // (the pause menu in FullDex's language)

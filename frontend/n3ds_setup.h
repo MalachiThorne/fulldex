@@ -1162,6 +1162,7 @@ inline std::string NativePcProgram(const std::string& appDir, const Launcher::Ga
 inline bool NativePcPlay(const std::string& exe, const Launcher::Game& g, const std::string& save, const char* lang, const std::string& title)
 {
     const std::wstring wexe = W(exe), dir = std::filesystem::path(wexe).parent_path().wstring();
+    NativeFirmware::Ensure(exe.substr(0, exe.find_last_of("/\\"))); // (native_firmware.h)
     SetEnvironmentVariableW(L"FULLDEX_ROM", W(g.rom).c_str());
     SetEnvironmentVariableW(L"FULLDEX_SAVE", W(save).c_str());
     SetEnvironmentVariableW(L"FULLDEX_LANG", W(lang).c_str());
