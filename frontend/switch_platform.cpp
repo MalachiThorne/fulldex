@@ -957,12 +957,10 @@ int PickGame(const std::vector<Launcher::Game>& gamesIn, int selected, const std
                             if (page == Launcher::kDiagnosticsUrl)
                             {
                                 // (No clipboard on the Switch: diagnostics.txt beside game.log.)
-                                char system[160] = {};
-                                std::snprintf(system, sizeof system, "%s, %d cores, %d MB RAM", SDL_GetPlatform(), SDL_GetCPUCount(), SDL_GetSystemRAM());
                                 std::vector<std::pair<std::string, std::string>> fields = {
                                     { "version", FULLDEX_VERSION },
                                     { "platform", Diagnostics::PlatformName() },
-                                    { "system", system },
+                                    { "system", SystemInfo() },
                                     { "language", UiLang::Codes[UiLang::lang] },
                                 };
                                 bool copied = false;
@@ -1727,7 +1725,10 @@ bool Start(int& argc, char**& argv)
             rename(logPath.c_str(), prev.c_str());
         }
     }
-    if (!freopen(logPath.c_str(), "w", stderr)) freopen("game.log", "w", stderr);
+    // (Open read/write ("w+") so Diagnostics::TailStream can read game.log through stderr
+    // without opening a second handle, which Horizon OS rejects while the file is open for write.)
+    if (!freopen(logPath.c_str(), "w+", stderr))
+        if (!freopen(logPath.c_str(), "w", stderr)) freopen("game.log", "w+", stderr);
     Diagnostics::SetLogPath(logPath);
     setvbuf(stderr, nullptr, _IOLBF, 0);
     setenv("SSR_PERF", "1", 0);
@@ -1945,6 +1946,7 @@ bool Start(int& argc, char**& argv)
         CloudAuto::Start(cfgAt.substr(0, cfgAt.find_last_of('/')), Launcher::HubSavePath(game)); // (the save the game reads: its saves folder)
         const u64 gbaStart = armGetSystemTick();
         GbaRa::Play(game.rom, o, SettingsPath(dir));
+        FastClock(false);
         PlayTime::Add(cfgAt.substr(0, cfgAt.find_last_of('/')), (long long)(armTicksToNs(armGetSystemTick() - gbaStart) / 1000000000ULL), game.rom);
         CloudAuto::Saved();
         CloudAuto::Finish();
@@ -2284,6 +2286,18 @@ extern "C" void SsrJitRelease();
 
 static bool g_fastNow = false, g_fastUsable = true;
 static u32 g_fastBefore = 0;
+std::string SystemInfo()
+{
+    u64 total = 0;
+    svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+    const u32 hos = hosversionGet();
+    char buf[160] = {};
+    std::snprintf(buf, sizeof buf, "Horizon OS %u.%u.%u, 3 cores, %llu MB RAM (applet %d)",
+        (unsigned)((hos >> 16) & 0xFF), (unsigned)((hos >> 8) & 0xFF), (unsigned)(hos & 0xFF),
+        (unsigned long long)(total >> 20), (int)appletGetAppletType());
+    return buf;
+}
+
 void FastClock(bool on)
 {
     // (One clock session at a time, closed straight away, and only when fast forward starts or

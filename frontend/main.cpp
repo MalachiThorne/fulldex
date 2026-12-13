@@ -13987,8 +13987,12 @@ int main(int argc, char** argv)
             {
                 // (REPORT A BUG: the player's clipboard, and diagnostics.txt beside game.log.)
                 std::fflush(stderr);
+#ifdef __SWITCH__
+                const std::string system = SwitchPlatform::SystemInfo();
+#else
                 char system[160] = {};
                 std::snprintf(system, sizeof system, "%s, %d cores, %d MB RAM", SDL_GetPlatform(), SDL_GetCPUCount(), SDL_GetSystemRAM());
+#endif
                 int ww = 0, wh = 0;
                 if (window) SDL_GetWindowSize(window, &ww, &wh);
                 std::string game = opt.rom;

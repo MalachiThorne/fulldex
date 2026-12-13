@@ -89,6 +89,9 @@ extern "C" int pk_wide_take_fail;   // pk_wide.c, test log only
 #include "pokedaisy/wide_camera.h"
 #if defined(__SWITCH__)
 #include <switch.h>
+#ifdef GBAW_EMBEDDED
+#include "switch_platform.h"
+#endif
 #endif
 
 #include "android.h"
@@ -1308,12 +1311,6 @@ struct App
         // (FAST FORWARD SOUND off: silent also through a direction's quarter second at normal speed,
         // tapSlow. Heard there, every move through a menu played a burst of the game's sound.)
         if ((ff || tapSlow) && set.Get("ff_mute") == "1") queue = false;
-        double nudge = ff ? 0 : (target - queued) / target * 0.005;
-        nudge = std::max(-0.005, std::min(0.005, nudge));
-        mAudioResamplerSetSource(&resampler, buf, core->audioSampleRate(core) / ratio, true);
-        mAudioResamplerSetDestination(&resampler, &audioOut, have.freq * (1 + nudge));
-        mAudioResamplerProcess(&resampler);
-        size_t n = mAudioBufferRead(&audioOut, audioTmp.data(), audioTmp.size() / 2);
         std::shared_ptr<const GbaFfMusic::Clip> clip;
         bool waitClip = false;
         if (ff && queue && ffMusic.Supported() && ffKey)
@@ -1321,25 +1318,42 @@ struct App
             clip = ffMusic.Get(ffKey);
             waitClip = !clip && ffMusic.WillHave(ffKey);
         }
+        size_t n = 0;
         if (clip)
         {
             // The song's own recording, from where it would be had it played at 1x since it started.
+            // (Skip resampling the core's buffer: its samples are not used while the clip plays.)
+            mAudioBufferClear(buf);
+            mAudioBufferClear(&audioOut);
             const int want = (int)std::max(0.0, (target * 1.5 - queued) / 4);
             if (ffPlayer.key != ffKey || ffPlayer.clip != clip)
                 ffPlayer.Begin(clip, ffKey, (size_t)((uint64_t)(SDL_GetTicks() - ffKeyAt) * (uint64_t)have.freq / 1000));
             n = (size_t)std::min(want, (int)(audioTmp.size() / 2));
             ffPlayer.Fill(audioTmp.data(), (int)n, std::max(0, std::min(256, set.Int("volume") * 256 / 100)));
         }
-        else if (waitClip)
-            n = 0; // (still being recorded: silence rather than the music rushed)
-        else if (ff)
+        else if (waitClip || !queue)
         {
-            // Fast forward: the sound at its own speed and pitch, a stretch at a time, never more
-            // than about two seconds behind the picture (FastForwardAudio). The device's queue is
-            // kept topped up from it, so that queue is the clock.
-            if (queue) ffAudio.Push(audioTmp.data(), (int)n, have.freq);
-            const int want = (int)std::max(0.0, (target * 1.5 - queued) / 4);
-            n = queue ? (size_t)ffAudio.PullFrames(audioTmp.data(), std::min(want, (int)(audioTmp.size() / 2)), have.freq) : 0;
+            // (Still being recorded or muted: drop the core's samples without resampling them.)
+            mAudioBufferClear(buf);
+            mAudioBufferClear(&audioOut);
+        }
+        else
+        {
+            double nudge = ff ? 0 : (target - queued) / target * 0.005;
+            nudge = std::max(-0.005, std::min(0.005, nudge));
+            mAudioResamplerSetSource(&resampler, buf, core->audioSampleRate(core) / ratio, true);
+            mAudioResamplerSetDestination(&resampler, &audioOut, have.freq * (1 + nudge));
+            mAudioResamplerProcess(&resampler);
+            n = mAudioBufferRead(&audioOut, audioTmp.data(), audioTmp.size() / 2);
+            if (ff)
+            {
+                // Fast forward: the sound at its own speed and pitch, a stretch at a time, never more
+                // than about two seconds behind the picture (FastForwardAudio). The device's queue is
+                // kept topped up from it, so that queue is the clock.
+                ffAudio.Push(audioTmp.data(), (int)n, have.freq);
+                const int want = (int)std::max(0.0, (target * 1.5 - queued) / 4);
+                n = (size_t)ffAudio.PullFrames(audioTmp.data(), std::min(want, (int)(audioTmp.size() / 2)), have.freq);
+            }
         }
         const double room = std::max(frameBytes * 10, target * 3);
         if (queue && n && queued < room)
@@ -2069,6 +2083,13 @@ struct App
         // the map evenly, where the game steps it a tile at a time.)
         const bool flying = FlightView();
         if (!ZoomOn() && !flying) return;
+        if (!shown)
+        {
+            // (Hidden fast-forward frame: keep WIDE's RAM history without copying pixels or stepping the camera.)
+            sceneFresh = false;
+            pk_wide_skip(core, frame240.data());
+            return;
+        }
         const int e = std::max(0, wideExtra);
         for (int y = 0; y < GbaH; y++)
             memcpy(frame240.data() + (size_t)y * GbaW, video.data() + (size_t)y * MaxW + e, GbaW * 4);
@@ -2224,7 +2245,19 @@ struct App
                 if ((long long)gameFrames == sw) cable.controlP2 = !cable.controlP2;
             }
         if (cable.on) cable.RunFrame(keys); // (LINK CABLE: the second game beside it, the keys to the one being played)
-        else core->runFrame(core);
+        else
+        {
+            // (Hidden fast-forward frames are immediately overwritten before Draw: skip PPU scanlines
+            // while keeping registers, VRAM and OAM up to date for the shown frame (#352).)
+            if (core->board)
+            {
+                if (core->platform(core) == mPLATFORM_GBA)
+                    ((struct GBA*)core->board)->video.frameskipCounter = shown ? 0 : 1;
+                else if (core->platform(core) == mPLATFORM_GB)
+                    ((struct GB*)core->board)->video.frameskipCounter = shown ? 0 : 1;
+            }
+            core->runFrame(core);
+        }
         fly.FrameEnded();
         if (!paused) { FlyFrame(); TmFrame(); }
         FogUndo();
@@ -7511,6 +7544,7 @@ struct App
         bool lockToVsync = false;
         int catchUps = 0; // (frames run at once in a row for the sound, below)
         PresentClock presentClock;
+        FastForwardPace ffPace;
         int vsyncCount = 0, lastEven = 0;
         if (realTime) Note("screen %d Hz", refresh);
         Uint64 vsyncCheckStart = SDL_GetPerformanceCounter();
@@ -7564,6 +7598,19 @@ struct App
             const double dt = (double)(now - last) / freq;
             last = now;
             const unsigned long long framesBefore = gameFrames;
+#if defined(__SWITCH__) && defined(GBAW_EMBEDDED)
+            // (#352: boost Switch clocks while fast forwarding, as the DS player does (#227),
+            // returning to standard clocks during normal play and pause.)
+            const bool wantBoost = core && screen == PLAY && !paused && FastForward();
+            SwitchPlatform::FastClock(wantBoost);
+            if (wantBoost)
+            {
+                static int clockCheck = 0;
+                if (++clockCheck >= 600) { clockCheck = 0; SwitchPlatform::FastClockCheck(); }
+            }
+#endif
+            int ranSpeed = 0;
+            double shownFrameDur = -1.0;
             if (core && screen == PLAY && !paused)
             {
                 int run = 1;
@@ -7641,8 +7688,31 @@ struct App
                     tapSlow = speed > 1 && dirs && !fastToggle && !freeWalk && SDL_GetTicks() - tapSince < 250;
                     if (tapSlow) speed = 1;
                 }
-                for (int i = 0; i < run * speed; i++) RunFrame(true, speed > 1, i == run * speed - 1);
-                if (run > 0) { SceneFrame(); FogFrame(); DayNightFrame(); FollowerFrame(); }
+                if (realTime && !lockToVsync) run = FastForwardPace::ClampRun(run, speed, due);
+                if (run > 0) ranSpeed = speed;
+                if (realTime && run > 0 && speed > 1)
+                {
+                    // (#352: run hidden fast-forward frames only while they fit inside one display refresh,
+                    // then run the shown frame so pictures present smoothly instead of stuttering.)
+                    const double refreshSec = lockToVsync ? 1.0 / (60.0 * perFrame) : 1.0 / 60.0;
+                    int hidden = 0;
+                    while (ffPace.AnotherHidden(hidden, speed, (double)(SDL_GetPerformanceCounter() - now) / freq, refreshSec))
+                    {
+                        const Uint64 h0 = SDL_GetPerformanceCounter();
+                        RunFrame(true, true, false);
+                        ffPace.NoteHidden((double)(SDL_GetPerformanceCounter() - h0) / freq);
+                        hidden++;
+                    }
+                    const Uint64 s0 = SDL_GetPerformanceCounter();
+                    RunFrame(true, true, true);
+                    SceneFrame(); FogFrame(); DayNightFrame(); FollowerFrame();
+                    shownFrameDur = (double)(SDL_GetPerformanceCounter() - s0) / freq;
+                }
+                else
+                {
+                    for (int i = 0; i < run * speed; i++) RunFrame(true, speed > 1, i == run * speed - 1);
+                    if (run > 0) { SceneFrame(); FogFrame(); DayNightFrame(); FollowerFrame(); }
+                }
             }
             else
                 due = 0;
@@ -7655,20 +7725,32 @@ struct App
                 if (ra->pop(ra->ud, msg, sizeof msg) && msg[0]) Toast(msg, 4000);
             }
 #endif
+            const Uint64 draw0 = SDL_GetPerformanceCounter();
             Draw();
 #ifdef GBAW_EMBEDDED
             SecondFrame();
 #endif
+            if (shownFrameDur >= 0.0)
+                ffPace.NoteShown(shownFrameDur + (double)(SDL_GetPerformanceCounter() - draw0) / freq);
             if (testMode) ScriptShots();
             const Uint64 beforePresent = SDL_GetPerformanceCounter();
             SDL_RenderPresent(ren);
+            const Uint64 afterPresent = SDL_GetPerformanceCounter();
+            const bool ffActive = core && screen == PLAY && !paused && (ranSpeed > 1 || FastForward());
             const bool wasUnpaced = presentClock.unpaced;
-            if (realTime && presentClock.Observe((double)(SDL_GetPerformanceCounter() - beforePresent) / freq))
+            if (realTime && !ffActive && presentClock.Observe((double)(afterPresent - beforePresent) / freq, (double)(afterPresent - now) / freq))
             {
                 lockToVsync = false;
                 if (!wasUnpaced) Note("vsync returned immediately; pacing pictures at 60 a second");
             }
-            if (canLock && !presentClock.unpaced && ++vsyncCheckFrames == 120)
+            if (ffActive)
+            {
+                // (Fast forward's multi-frame batches don't reflect the screen's refresh rate.)
+                vsyncCheckStart = afterPresent;
+                vsyncCheckFrames = 0;
+                lastEven = 0;
+            }
+            else if (canLock && !presentClock.unpaced && ++vsyncCheckFrames == 120)
             {
                 const double secs = (double)(SDL_GetPerformanceCounter() - vsyncCheckStart) / SDL_GetPerformanceFrequency();
                 const double rate = 120 / std::max(secs, 0.001);
@@ -7764,6 +7846,9 @@ struct App
                    longest * 1000, uneven, spaced, spaced ? 100.0 * uneven / spaced : 0.0);
             fflush(stdout);
         }
+#if defined(__SWITCH__) && defined(GBAW_EMBEDDED)
+        SwitchPlatform::FastClock(false);
+#endif
         if (core) Stop();
         return 0;
     }
