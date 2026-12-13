@@ -303,6 +303,13 @@ def main():
         p = os.path.dirname(os.path.dirname(p))
     src = os.path.join(p, "src")
     main_cpp, input_cpp = os.path.join(src, "sim_main.cpp"), os.path.join(src, "sim_Input.cpp")
+    if "FD_StopSceneWorkers();" in open(main_cpp, encoding="utf-8", errors="replace").read():
+        if not check:
+            copy_headers(src)
+            print("%s: already patched; updated FullDex's layouts in fdx/" % src)
+        else:
+            print("%s: ok (already patched)" % main_cpp)
+        return 0
     patch(main_cpp, MAIN_PAIRS, None, check)
     s = open(main_cpp, encoding="utf-8", newline="").read()
     if not check:
