@@ -122,6 +122,9 @@ WINUP_OLD = ("    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, fdTop ? SIM_NDS_SCREEN_HE
 WINUP_NEW = "    FD_TexHalfSend(8, fdTop, (const void *)(fdWinBuf + fdOff)); /* FULLDEX_SCENES: the rows that changed */"
 
 INCLUDE_ANCHOR = "/* FULLDEX_PROF */\n"
+QUIT_OLD = '  FD_ShutTrace("stop: render thread ended");\n'
+QUIT_NEW = QUIT_OLD + "  FD_StopSceneWorkers(); /* FULLDEX_SCENES */\n"
+
 INCLUDE = '#include "fdx/ntr_render.h" /* FULLDEX_SCENES */\n'
 
 DRAW1_OLD = "    if (fdDrawMain) DrawEngine(FALSE);\n"
@@ -156,7 +159,7 @@ EARLY_NEW = "  FD_ViewFrameEarly(); /* FULLDEX_SCENES: last frame's 3D alone rea
 MAIN_PAIRS = [(INI_DECL_OLD, INI_DECL_NEW), (INI_OLD, INI_NEW), (QUAD_OLD, QUAD_NEW), (BG_OLD, BG_NEW),
               (BD1_OLD, BD1_NEW), (BD2_OLD, BD2_NEW), (OBJ_OLD, OBJ_NEW), (WIN_OLD, WIN_NEW), (OBJUP_OLD, OBJUP_NEW), (WINUP_OLD, WINUP_NEW), (DEIN_OLD, DEIN_NEW), (SLOW0_OLD, SLOW0_NEW), (SLOW1_OLD, SLOW1_NEW), (SLOW2_OLD, SLOW2_NEW), (SLOW3_OLD, SLOW3_NEW), (BOOT_OLD, BOOT_NEW), (ONCE1_OLD, ONCE1_NEW), (ONCE2_OLD, ONCE2_NEW),
               (BGFRAME_OLD, BGFRAME_NEW), (BGONCE_OLD, BGONCE_NEW), (DRAW1_OLD, DRAW1_NEW), (DRAW2_OLD, DRAW2_NEW), (KEYS_OLD, KEYS_NEW), (SHIFT_OLD, SHIFT_NEW),
-              (DE0_OLD, DE0_NEW), (DE1_OLD, DE1_NEW), (DE2_OLD, DE2_NEW), (DE3_OLD, DE3_NEW), (DE4_OLD, DE4_NEW), (EARLY_OLD, EARLY_NEW)]
+              (DE0_OLD, DE0_NEW), (DE1_OLD, DE1_NEW), (DE2_OLD, DE2_NEW), (DE3_OLD, DE3_NEW), (DE4_OLD, DE4_NEW), (EARLY_OLD, EARLY_NEW), (QUIT_OLD, QUIT_NEW)]
 
 # --- sim_Input.cpp ---
 TOUCH_OLD = "  const u32 * touchPanelCoords = SIM_GetTouchPanelCoords();\n"

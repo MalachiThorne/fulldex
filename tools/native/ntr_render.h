@@ -21,29 +21,33 @@
 // Switch an fsync or even a plain append there can take 100 ms or more, a frame or several missed (the boot trace's
 // line every 600 frames was a stutter every 10 seconds). file nullptr: a line of the boot trace (FD_Boot).
 static SDL_mutex *s_lwMu = nullptr; static SDL_sem *s_lwSem = nullptr; static SDL_SpinLock s_lwInit = 0;
-static std::vector<std::pair<std::string, std::string>> s_lwQ; static bool s_lwOk = false;
+static std::vector<std::pair<std::string, std::string>> s_lwQ;
+static SDL_Thread *s_lwThread = nullptr;
+static bool s_lwStop = false;
 static int FD_LaterThread(void *) {
   SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
   for (;;) {
     SDL_SemWait(s_lwSem);
     std::vector<std::pair<std::string, std::string>> q;
-    SDL_LockMutex(s_lwMu); q.swap(s_lwQ); SDL_UnlockMutex(s_lwMu);
+    SDL_LockMutex(s_lwMu);
+    q.swap(s_lwQ);
+    const bool stop = s_lwStop;
+    SDL_UnlockMutex(s_lwMu);
     for (auto &e : q) {
       if (e.first.empty()) FD_Boot(e.second.c_str());
       else if (FILE *f = fopen(e.first.c_str(), "a")) { fputs(e.second.c_str(), f); fclose(f); }
     }
+    if (stop) return 0;
   }
-  return 0;
 }
 static void FD_WriteLater(const char *file, const char *text) {
   SDL_AtomicLock(&s_lwInit);
   if (!s_lwSem) {
     s_lwMu = SDL_CreateMutex(); s_lwSem = SDL_CreateSemaphore(0);
-    SDL_Thread *t = s_lwMu && s_lwSem ? SDL_CreateThread(FD_LaterThread, "fdx-write", nullptr) : nullptr;
-    if (t) { SDL_DetachThread(t); s_lwOk = true; }
+    if (s_lwMu && s_lwSem) s_lwThread = SDL_CreateThread(FD_LaterThread, "fdx-write", nullptr);
   }
   SDL_AtomicUnlock(&s_lwInit);
-  if (!s_lwOk) { /* (no thread: written here, as before) */
+  if (!s_lwThread) { /* (no thread: written here, as before) */
     if (!file) FD_Boot(text); else if (FILE *f = fopen(file, "a")) { fputs(text, f); fclose(f); }
     return;
   }
@@ -494,7 +498,7 @@ static void FD_Compose(int screen, uint32_t *out, uint8_t *fl, const uint32_t *p
 // screens of the frame before. Off by default: on the Switch it took the 3 ms off this thread but the frame rate stayed
 // 40.5 (three cores for the game, this thread and the two workers), not worth a frame late in the layouts.)
 namespace FdR {
-struct Cw { SDL_Thread *thread = nullptr; SDL_sem *go = nullptr, *done = nullptr; int screen = 1; uint32_t *out = nullptr; uint8_t *fl = nullptr; const uint32_t *px3d = nullptr; bool busy = false; int y0 = 0, y1 = 192, slot = -1; bool jobs = false; };
+struct Cw { SDL_Thread *thread = nullptr; SDL_sem *go = nullptr, *done = nullptr; int screen = 1; uint32_t *out = nullptr; uint8_t *fl = nullptr; const uint32_t *px3d = nullptr; bool busy = false; int y0 = 0, y1 = 192, slot = -1; bool jobs = false; SDL_atomic_t stop{}; };
 static Cw s_cw[2];
 // (Both screens put together as six strips of 64 rows, taken in turn by this thread and the two workers as each is
 // free: the battle's touch screen alone was 6.3 ms on one core. slot: the thread's own scratch rows.)
@@ -514,7 +518,14 @@ static int CwMain(void *p) {
      core 1, the game on 0 and mostly waiting): the touch screen's on core 2, the top's other half on core 0) */
   { const int core = &c == &s_cw[1] ? 2 : 0; svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core); }
 #endif
-  for (;;) { SDL_SemWait(c.go); if (c.jobs) RunJobs(&c == &s_cw[1] ? 2 : 1); else FD_Compose(c.screen, c.out, c.fl, c.px3d, c.y0, c.y1, c.slot); SDL_SemPost(c.done); } return 0; }
+  for (;;) {
+    SDL_SemWait(c.go);
+    if (SDL_AtomicGet(&c.stop)) return 0;
+    if (c.jobs) RunJobs(&c == &s_cw[1] ? 2 : 1);
+    else FD_Compose(c.screen, c.out, c.fl, c.px3d, c.y0, c.y1, c.slot);
+    SDL_SemPost(c.done);
+  }
+}
 static bool CwReady() {
   static int tried = 0;
   if (!tried) {
@@ -535,6 +546,31 @@ static void CwStartJobs(int i) { Cw &c = s_cw[i]; c.jobs = true; c.busy = true; 
 static void CwWait(int i) { if (s_cw[i].busy) { SDL_SemWait(s_cw[i].done); s_cw[i].busy = false; } }
 static std::vector<uint32_t> s_pxNext[2]; static std::vector<uint8_t> s_flNext[2]; static bool s_asyncPending = false;
 } // namespace FdR
+
+// The render thread is joined before this call, so it cannot submit more work.
+static void FD_StopSceneWorkers() {
+  for (FdR::Cw &worker : FdR::s_cw) {
+    if (worker.thread) {
+      SDL_AtomicSet(&worker.stop, 1);
+      SDL_SemPost(worker.go);
+      SDL_WaitThread(worker.thread, nullptr);
+      worker.thread = nullptr;
+    }
+    if (worker.go) SDL_DestroySemaphore(worker.go);
+    if (worker.done) SDL_DestroySemaphore(worker.done);
+  }
+
+  if (s_lwThread) {
+    SDL_LockMutex(s_lwMu);
+    s_lwStop = true;
+    SDL_UnlockMutex(s_lwMu);
+    SDL_SemPost(s_lwSem);
+    SDL_WaitThread(s_lwThread, nullptr);
+    s_lwThread = nullptr;
+  }
+  if (s_lwSem) SDL_DestroySemaphore(s_lwSem);
+  if (s_lwMu) SDL_DestroyMutex(s_lwMu);
+}
 
 // How the 3D alone is read back (FULLDEX_3D_READ, 1 unless set): 0 into the ring of pixel buffers after it is drawn (the
 // Switch's driver waits there for all the drawing before it: 26.6 fps), 1 last frame's, read at the start of the frame
