@@ -2152,8 +2152,11 @@ struct Settings : OptionalFeatures
     // back to the classic layout.
     static std::string LauncherLines(const std::string& path)
     {
-        static const char* const keys[] = { "folders_layout", "folders_moved", "launcher_tab2", "more_roms", "seen_version",
-                                            "setup_done", "sgdb_key", "steam_account", "steam_shortcuts" };
+        static const char* const keys[] = { "cheats_folder", "extra_library_history", "extra_second_artwork",
+                                            "folders_layout", "folders_moved", "launcher_tab2", "list_row_desc",
+                                            "list_season", "list_show_missing", "list_snow", "more_roms",
+                                            "seen_version", "settings_folder", "setup_done", "sgdb_key",
+                                            "states_folder", "steam_account", "steam_shortcuts" };
         std::ifstream in(path);
         std::string out;
         for (std::string l; std::getline(in, l);)
