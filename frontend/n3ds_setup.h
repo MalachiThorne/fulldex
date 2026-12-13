@@ -29,6 +29,7 @@
 #include <fstream>
 #include "n3ds_texpacks.h" // (HD texture packs dropped on the dialog)
 #include "n3ds_ios_files.h" // (Put On My iPhone's headers and runtime, shared with Linux)
+#include "rom_txt.h"
 
 inline const char* kBuilderToolsUrl = "https://github.com/mamesj/fulldex/releases/download/fulldex-builder-1.9.1/FullDex-Builder-1.9.1.zip";
 
@@ -406,7 +407,7 @@ inline const char* kSwitchBat =
     "echo step: shaders\r\n"
     "if exist \"game\\data\" rmdir /s /q \"game\\data\"\r\n"
     "mkdir \"game\\data\"\r\n"
-    ">\"game\\rom.txt\" echo %FD_GAME%\r\n"
+    "rem (game\\rom.txt, the dump's path, is written by FullDex before this runs: echo would write it in the console's code page)\r\n"
     "set \"OMEGA_WIN_COLLECT=6000\"\r\n"
     "\"game\\Pokemon ORAS.exe\" >nul 2>nul\r\n"
     "set \"OMEGA_WIN_COLLECT=\"\r\n"
@@ -1021,6 +1022,8 @@ inline void SetupStart(const std::string& drive, bool toFolder)
                 if (it->path().extension() == ".glsl") nMissing++;
             // (the dump: copied unless the same one is there)
             const bool copyDump = kind == 1 && fs::file_size(W(out + "/game.3ds"), ec) != fs::file_size(W(rom), ec);
+            // (the note for the game's program of where the dump is: the path as UTF-8, not as echo writes it, #accents)
+            if (kind == 1) RomTxt::Write(W(tools + "/game/rom.txt"), Slashes(rom));
             SetEnvironmentVariableW(L"FD_TOOLS", W(Slashes(tools)).c_str());
             SetEnvironmentVariableW(L"FD_GAME", W(Slashes(rom)).c_str());
             SetEnvironmentVariableW(L"FD_OUT", W(Slashes(out)).c_str());
