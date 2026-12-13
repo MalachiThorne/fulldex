@@ -10535,6 +10535,7 @@ int main(int argc, char** argv)
 
     std::string toast;
     uint32_t toastUntil = 0;
+    bool touchHintShown = false; // show the auto touch-cursor hint at most once per game launch
     std::string savedSettings; // (the settings file's text as last written: autosave)
     int shownFps = 0;
     uint32_t presented = 0, fpsSince = 0;
@@ -16730,15 +16731,15 @@ int main(int argc, char** argv)
             for (int f : g_touchLargeFuncs)
                 if (funcWatch.Ran(f, 2)) touchLarge = true;
             touchLargeNow = touchLarge;
-            // The stick touch cursor came on for the course or the puzzle (the setting is off): say
-            // how it is used, where there is no touch screen to tap instead.
-            static bool prevAthlon = false;
-            if ((athlon || touchOnly) && !prevAthlon && !cfg.padTouch && SDL_GetNumTouchDevices() == 0)
+            // The stick touch cursor came on for a course, puzzle, or touch-only battle menu
+            // (when the setting is off): say how it is used once per launch where there is no
+            // touch screen to tap instead, rather than repeating on every battle turn.
+            if ((athlon || touchOnly) && !touchHintShown && !cfg.padTouch && SDL_GetNumTouchDevices() == 0)
             {
                 toast = "RIGHT STICK: MOVE THE CURSOR / LEFT TRIGGER: TOUCH";
                 toastUntil = frame + 300;
+                touchHintShown = true;
             }
-            prevAthlon = athlon || touchOnly;
         }
         appBottomNow = appBottom;
         {
