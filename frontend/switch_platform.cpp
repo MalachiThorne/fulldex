@@ -621,7 +621,7 @@ int PickGame(const std::vector<Launcher::Game>& gamesIn, int selected, const std
             bool aDown = (down & bA) != 0;
             const bool bDown = (down & bB) != 0;
             const bool valid = selected >= 0 && selected < (int)games.size();
-            const bool banner = Launcher::ContinueGame(games, selected) >= 0;
+            const bool banner = Launcher::ContinueGame(games, selected, tab) >= 0;
             const bool panel = Launcher::PanelHome(); const bool tiles = Launcher::TilesHome(); const bool alt = panel || tiles;
             bool play = false, quitList = false;
             auto setTab = [&](int by) {
@@ -1037,10 +1037,10 @@ int PickGame(const std::vector<Launcher::Game>& gamesIn, int selected, const std
                     else if (dir == 4 && Launcher::FirstIn(view()) >= 0) { F.banner = 0; intoGames(); }
                     else if (aDown)
                     {
-                        if (F.banner == 2) { const int cg = Launcher::ContinueGame(games, selected); if (cg >= 0) { selected = cg; F.banner = 0; F.popup = 0; } } // (Game Options: its menu)
+                        if (F.banner == 2) { const int cg = Launcher::ContinueGame(games, selected, tab); if (cg >= 0) { selected = cg; F.banner = 0; F.popup = 0; } } // (Game Options: its menu)
                         else
                         {
-                            const int cg = Launcher::ContinueGame(games, selected);
+                            const int cg = Launcher::ContinueGame(games, selected, tab);
                             F.banner = 0;
                             if (cg >= 0) { selected = cg; play = true; }
                         }

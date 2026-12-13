@@ -2088,7 +2088,7 @@ int PickGame(Folders& fo, std::vector<Launcher::Game>& games, int selected, bool
                 // (Game Options: the selected game's menu, keeping the Game Options focus. The
                 // pointer, the grid selection, and the keyboard/gamepad all land here.)
                 // (nothing chosen in the list, as on an empty Home: the game the banner shows, else the first one)
-                if (selected < 0 || selected >= (int)games.size()) { const int cg = Launcher::ContinueGame(games, selected); selected = cg >= 0 ? cg : Launcher::FirstIn(view()); }
+                if (selected < 0 || selected >= (int)games.size()) { const int cg = Launcher::ContinueGame(games, selected, tab); selected = cg >= 0 ? cg : Launcher::FirstIn(view()); }
                 if (selected >= 0 && selected < (int)games.size())
                 {
                     F.banner = 2;
@@ -2114,7 +2114,7 @@ int PickGame(Folders& fo, std::vector<Launcher::Game>& games, int selected, bool
             {
                 F.banner = 0;
                 direct = true;
-                const int cg = Launcher::ContinueGame(games, selected);
+                const int cg = Launcher::ContinueGame(games, selected, tab);
                 if (cg >= 0) selected = cg;
             }
             if (F.popup >= 0)
@@ -2413,7 +2413,7 @@ int PickGame(Folders& fo, std::vector<Launcher::Game>& games, int selected, bool
                 return;
             }
             if (Launcher::PageMove(dir)) return;
-            const bool banner = Launcher::ContinueGame(games, selected) >= 0;
+            const bool banner = Launcher::ContinueGame(games, selected, tab) >= 0;
             const bool panel = Launcher::PanelHome(); const bool tiles = Launcher::TilesHome(); const bool alt = panel || tiles;
             auto intoGames = [&]() {
                 const Launcher::View v = view();
@@ -3644,10 +3644,10 @@ int PickGame(Folders& fo, std::vector<Launcher::Game>& games, int selected, bool
                     }
                     if (Launcher::AddRomsAt(mx, my)) { Launcher::OpenSetup(5); break; }
                     if (const int tl = Launcher::ToolAt(mx, my)) { Launcher::Focus().side = -1; onSettings = false; onTabs = true; Launcher::Focus().onSort = true; Launcher::Focus().tool = tl; choose(); break; }
-                    if (Launcher::GameOptionsAt(canvas, mx, my)) { Launcher::Focus().side = -1; onSettings = onTabs = false; Launcher::Focus().banner = 2; choose(); break; }
+                    if (Launcher::GameOptionsAt(canvas, mx, my) && Launcher::ContinueGame(games, selected, tab) >= 0) { Launcher::Focus().side = -1; onSettings = onTabs = false; Launcher::Focus().banner = 2; choose(); break; }
                     if (Launcher::ContinueAt(canvas, mx, my))
                     {
-                        const int cg = Launcher::ContinueGame(games, selected);
+                        const int cg = Launcher::ContinueGame(games, selected, tab);
                         // (As A on the banner's Continue: the game starts. With the focus cleared and
                         // nothing else, a tap or click here opened the game's menu instead.)
                         if (cg >= 0) { selected = cg; onSettings = onTabs = false; Launcher::Focus() = Launcher::GlassFocus{}; Launcher::Focus().banner = 1; choose(); }

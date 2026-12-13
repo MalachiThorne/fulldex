@@ -2549,16 +2549,18 @@ inline bool GameOptionsAt(const Canvas& c, int x, int y)
 }
 // The game the banner offers: the one played last, if it is still here, else the first that can be played
 // (not the chosen one: the banner would change, and be drawn again, with every press).
-inline int ContinueGame(const std::vector<Game>& games, int selected)
+inline int ContinueGame(const std::vector<Game>& games, int selected, int tab = TAB_ALL)
 {
     if (GridOnly() || HandOn()) return -1; // Hidden buttons must not receive controller focus either. (Handheld has none.)
     // (The Panel home: its buttons are for the chosen game, if it can be played.)
     if (PanelHome() || TilesHome()) return selected >= 0 && selected < (int)games.size() && games[selected].known && !games[selected].comingSoon ? selected : -1;
+    // Platform, Romhacks and custom tabs only offer games belonging to that tab (#359).
+    auto fits = [&](size_t i) { return tab == TAB_ALL || tab == TAB_HOME || InTab(games, (int)i, tab); };
     for (size_t i = 0; i < games.size(); i++)
-        if (!ContinueRom().empty() && games[i].rom == ContinueRom()) return (int)i;
+        if (!ContinueRom().empty() && games[i].rom == ContinueRom() && fits(i)) return (int)i;
     for (size_t i = 0; i < games.size(); i++)
-        if (games[i].known && !games[i].comingSoon) return (int)i;
-    return selected;
+        if (games[i].known && !games[i].comingSoon && fits(i)) return (int)i;
+    return selected >= 0 && selected < (int)games.size() && fits((size_t)selected) ? selected : -1;
 }
 // A game's picture (or its DS icon on glass) filling a rounded box, cropped to fill it.
 inline void DrawCover(Canvas& c, const Game& g, int x, int y, int w, int h, float r)
@@ -8150,7 +8152,7 @@ inline void DrawGlass(Canvas& c, const std::vector<Game>& games, const View& v, 
     const float u = GU(c);
     const Grid& grid = v.g;
     const GlassSpots sp = Spots(c);
-    const int cont = ContinueGame(games, selected);
+    const int cont = ContinueGame(games, selected, tab);
     const Game* shown = selected >= 0 && selected < (int)games.size() ? &games[selected]
                       : cont >= 0 && cont < (int)games.size() ? &games[cont] : nullptr;
     const Game* bg = shown;
