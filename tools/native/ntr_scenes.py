@@ -317,8 +317,10 @@ def main():
         open(main_cpp, "w", encoding="utf-8", newline="").write(s)
     patch(input_cpp, INPUT_PAIRS, None, check)
     fs_c = os.path.join(p, "..", "fs", "src", "fs_file.c")
-    if os.path.exists(fs_c) and "FULLDEX_ROMFILE" in open(fs_c, encoding="utf-8", errors="replace").read():
-        patch(fs_c, FS_PAIRS, None, check)
+    if os.path.exists(fs_c):
+        fs_txt = open(fs_c, encoding="utf-8", errors="replace").read()
+        if "FULLDEX_ROMFILE" in fs_txt and "FULLDEX_ROMCACHE" not in fs_txt:
+            patch(fs_c, FS_PAIRS, None, check)
     if not check:
         copy_headers(src)
         print("%s: FullDex's layouts in fdx/" % src)
