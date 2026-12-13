@@ -11525,6 +11525,7 @@ int main(int argc, char** argv)
     // Fast forward held, at normal speed for a direction's first quarter second (ffTapSlow): the
     // copy plays on through it, instead of the song cut off and started again at every press.
     bool emuTapSlow = false;
+    bool emuBusyOnly = false; // (SPEED UP WAITS active without user-requested fast forward, #353)
     bool ffMusicWanted = false; // (set before each run: fast forward's sound is on)
     double emuMs = 0, perfEmu = 0;
     uint64_t perfDsFrames = 0; // DS frames emulated since the last timing line (several a frame when fast forwarding)
@@ -11538,7 +11539,7 @@ int main(int argc, char** argv)
     auto runFrames = [&]() {
         const double t0 = perfNow();
         int filled = 0;
-        if (ffMusicWanted && (emuSpeed > 1 || emuTapSlow) && gameMusic.musicOn && !gameMusic.streamChannels)
+        if (ffMusicWanted && FfMusic::UseFor(emuSpeed, emuBusyOnly, emuTapSlow) && gameMusic.musicOn && !gameMusic.streamChannels)
         {
             // (Another song, or the song stopped: the copy ends, and a new one starts a few frames
             // on, once the sound processor has taken the command.)
@@ -16312,6 +16313,7 @@ int main(int argc, char** argv)
 
             emuSpeed = speed;
             emuTapSlow = ffTapSlow;
+            emuBusyOnly = busyFast && !fastRequested;
             ffMusicWanted = !boundlessPresentation && FfMusic::Supported() && !cfg.ffMute && !cfg.ffMusicFast && !opt.lockstep;
             gameMusic.Songs = ffMusicWanted;
 #ifndef __ANDROID__
@@ -17225,7 +17227,7 @@ int main(int argc, char** argv)
             }
         }
 
-        const bool steadyMusic = (speed > 1 || ffTapSlow) && emuMusicOn && !cfg.ffMusicFast;
+        const bool steadyMusic = FfMusic::UseFor(speed, busyFast && !fastRequested, ffTapSlow) && emuMusicOn && !cfg.ffMusicFast;
         if (steadyMusic)
         {
             // (The song at its own speed, from the copy that only plays it: nothing waits.)

@@ -57,6 +57,14 @@ struct FfMusic
 #endif
     }
 
+    // Whether the music-only copy should replace live audio for this frame.
+    // Automatic SPEED UP WAITS (busyOnlyFast, when the player did not request fast forward)
+    // keeps live audio so Pokemon cries and battle SFX are not silenced (#353).
+    static bool UseFor(int speed, bool busyOnlyFast, bool tapSlow)
+    {
+        return (speed > 1 && !busyOnlyFast) || tapSlow;
+    }
+
     // The copy's console and the room for the state, made ahead (before the game's first frame):
     // made at fast forward's first frame, they held that picture up a tenth of a second.
     void Prepare(melonDS::NDS& live)
