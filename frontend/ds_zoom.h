@@ -1,4 +1,4 @@
-// ZOOM AND LOOK AROUND for the DS games: the overworld drawn smaller (1.1x through 1.5x, then 2x out), the view moved with the right
+// ZOOM AND LOOK AROUND for the DS games: the overworld drawn smaller (1.1x through 1.5x out), the view moved with the right
 // stick, and back close by itself for text, menus and battles. The drawing is melonDS's widescreen replay
 // (GPU3D_Wide.cpp: WideState::Zoom, LookX, LookY); this is the camera that sets those, once a frame.
 #pragma once
@@ -7,14 +7,14 @@
 
 struct DsZoom
 {
-    static constexpr int Levels = 7;
-    static constexpr float Steps[Levels] = { 1.0f, 1.1f, 1.2f, 1.3f, 1.4f, 1.5f, 2.0f };
+    static constexpr int Levels = 6;
+    static constexpr float Steps[Levels] = { 1.0f, 1.1f, 1.2f, 1.3f, 1.4f, 1.5f };
     static constexpr float MaxLook = 0.3f; // how far the view goes, in halves of the picture
 
     int level = 0;          // the step picked (0 = 1x)
     float zoom = 1.0f;      // as drawn now (eases to the step)
-    // The last step this game goes to: HeartGold and SoulSilver stop at 1.5x (at 2x the black past the part of the
-    // map the game has loaded showed along the top: Steam Deck report).
+    // Capped at 1.5x across all DS games: at 2x the camera exposes unloaded map chunks past the
+    // loaded area border (HeartGold/SoulSilver, Platinum, Black: #354).
     int maxLevel = Levels - 1;
     float lookX = 0, lookY = 0;
     float closeFor = 0;     // seconds since text, a menu or a battle ended (the view waits a moment)
