@@ -25,6 +25,14 @@
 - **Switch and PC: native Platinum, HeartGold and SoulSilver start the first time** ("you need sphaira"). A game just built with Put On My Switch (or Put On This PC) closed at once the first time FullDex started it, with "The software was closed because an error occurred" or a black screen: the game looked for the DS's settings file (`firmware.bin`) in its folder and the builder never made one. Starting the game's own `.nro` on its own made the file, which is why it then worked from FullDex too. FullDex now puts the default settings file there before starting the game. Nothing to build again.
 - **Native Builder 1.9.2:** FullDex fetches the updated native builder kit automatically so newly built Platinum, HeartGold and SoulSilver games include the single-screen layouts, 60 fps Switch pacing, the touch cursor card, and a clean return to FullDex on Quit Game (stopping the scene worker threads before SDL exits). Existing native games must be built again with the updated kit to receive these improvements.
 - **Companion: party and map toggles are now separate** (DS games, Companion menu). COMPANION PARTY and COMPANION MAP can each be turned on or off on their own, so you can hide the minimap while keeping the party panel (or show only the map, both, or neither). HUD LAYOUT chooses Column or Corners when both are on. Existing settings are preserved.
+- **Native DS builds: sub-screen VRAM and register writes stay in bounds** (PR #361 by Tripp Lyons), preventing heap corruption on 64-bit native HeartGold, SoulSilver and Platinum builds.
+- **HeartGold and SoulSilver: built-in cheats fixed** (#313). Wild Shiny Encounters, No Wild Encounters and Complete National Pokedex now patch the right instructions and pointers across all regional versions.
+- **Companion HUD: no ghost trails when dragging the party or map overlay** (#355). The live and frost overlay textures now clear their previous area when the HUD moves.
+- **Settings: custom cheats, save states and settings folders stay set after playing a DS game.** Launching and closing a DS game no longer resets custom folder paths or launcher display options in `settings.cfg`.
+- **Launcher: Continue Playing banner respects the active console tab** (#359). Switching to the GBA or 3DS tab no longer shows a DS game in the Continue Playing card.
+- **Windows and macOS: desktop shortcuts work for DS ROM hacks** (#350). Creating a desktop shortcut for a ROM hack now launches it directly with `--rom` using a safe filename and distinct key instead of failing.
+- **Black 2, White 2 and Boundless Black 2: Dowsing Machine shows in the upper right corner** (#365), matching Black and White (#294) so the rods and close button stay visible and touchable in widescreen overworld play.
+- **Steam shortcuts: fresh `shortcuts.vdf` files end with Steam's standard `0x08 0x08` trailer, and removing a game also deletes its `<appid>p.png` portrait art.**
 
 ## FullDex 1.9.1 (9 December 2026)
 
