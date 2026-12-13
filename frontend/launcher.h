@@ -1140,12 +1140,21 @@ inline void ApplyArt(std::vector<Game>& games, const std::string& savesDir)
     }
 }
 
+inline std::string ArtStem(const std::string& rom)
+{
+    const size_t dot = rom.find_last_of('.');
+    const size_t sep = rom.find_last_of("/\\");
+    if (dot != std::string::npos && (sep == std::string::npos || dot > sep)) return rom.substr(0, dot);
+    return rom;
+}
+
 inline void FindArt(Game& g, const std::string& listFolder)
 {
     std::vector<unsigned char> data;
-    const std::string base = g.rom.substr(0, g.rom.size() - 4);
-    for (const std::string& path : { listFolder + "/icons/" + g.code + ".jpg", listFolder + "/icons/" + g.code + ".png",
-                                     base + ".jpg", base + ".png", g.folder + "/icon.jpg" })
+    const std::string base = ArtStem(g.rom);
+    for (const std::string& path : { listFolder + "/icons/" + g.code + ".jpg", listFolder + "/icons/" + g.code + ".jpeg",
+                                     listFolder + "/icons/" + g.code + ".png",
+                                     base + ".jpg", base + ".jpeg", base + ".png", g.folder + "/icon.jpg" })
         if (ReadFile(path, data) && LoadArt(data.data(), data.size(), g.art)) return;
     if (g.folder == listFolder) return;
     if (DIR* d = opendir(g.folder.c_str()))
