@@ -1220,6 +1220,60 @@ int PickGame(Folders& fo, std::vector<Launcher::Game>& games, int selected, bool
         if (e.first != (long long)t.time_since_epoch().count()) e = { (long long)t.time_since_epoch().count(), !N3ds::NativePcProgram(dir, g).empty() };
         return e.second;
     };
+#elif defined(FULLDEX_NATIVE_PC_MAC) || defined(SSR_MAC_NATIVE_DS) || defined(SSR_ANDROID_NATIVE_DS) || defined(SSR_IOS_NATIVE_DS)
+    // (Game Options: Play (Native), Play (Emulator), and Delete Native Build where writable, for native DS builds)
+    Launcher::NativeBuiltHere() = [dir = fo.dir](const Launcher::Game& g) {
+        if (g.platform != Launcher::DS) return false;
+        static std::map<std::string, std::pair<long long, bool>> seen;
+        std::error_code ec;
+        long long stamp = 0;
+        bool exists = false;
+#if defined(SSR_N3DS_PC) && defined(FULLDEX_NATIVE_PC_MAC)
+        {
+            const std::string exe = N3ds::NativePcDir(dir, g.code) + "/" + N3ds::NativeFolder(g.code);
+            const auto t = std::filesystem::last_write_time(std::filesystem::u8path(exe), ec);
+            if (!ec) { exists = true; stamp ^= (long long)t.time_since_epoch().count(); }
+            ec.clear();
+        }
+#endif
+#if defined(SSR_MAC_NATIVE_DS)
+        {
+            const std::string name = NativeIos::Folder(g.code);
+            const std::string bundle = dir + "/ds/native/" + name + "/" + name + ".bundle";
+            const auto t = std::filesystem::last_write_time(std::filesystem::u8path(bundle), ec);
+            if (!ec) { exists = true; stamp ^= (long long)t.time_since_epoch().count() * 3 + 1; }
+            ec.clear();
+        }
+#elif defined(SSR_ANDROID_NATIVE_DS)
+        {
+            const std::string name = NativeIos::Folder(g.code);
+            const std::filesystem::path rd = std::filesystem::u8path(g.rom).parent_path();
+            for (const std::filesystem::path& p : { rd / name / (name + ".so"), rd.parent_path() / name / (name + ".so"), std::filesystem::u8path(dir) / "ds/native" / name / (name + ".so") })
+            {
+                const auto t = std::filesystem::last_write_time(p, ec);
+                if (!ec) { exists = true; stamp = (long long)t.time_since_epoch().count(); break; }
+                ec.clear();
+            }
+        }
+#elif defined(SSR_IOS_NATIVE_DS)
+        exists = true;
+        stamp = 1;
+#endif
+        if (!exists) { seen.erase(g.rom); return false; }
+        auto& e = seen[g.rom];
+        if (e.first != stamp)
+        {
+            bool ok = false;
+#if defined(SSR_N3DS_PC) && defined(FULLDEX_NATIVE_PC_MAC)
+            ok = !N3ds::NativePcProgram(dir, g).empty();
+#endif
+#if defined(SSR_MAC_NATIVE_DS) || defined(SSR_ANDROID_NATIVE_DS) || defined(SSR_IOS_NATIVE_DS)
+            if (!ok) ok = !NativeIos::Lib(dir, g).empty();
+#endif
+            e = { stamp, ok };
+        }
+        return e.second;
+    };
 #endif
     Launcher::BuildRomList(games, fo.settings); // (the ROMs page: before those taken off the list are left out)
     // (Twenty hours played: the one Support message. SSR_LIST_BEER: shown at once, for the test picture.)
@@ -2100,7 +2154,22 @@ int PickGame(Folders& fo, std::vector<Launcher::Game>& games, int selected, bool
                     Launcher::PopupNativeDs() = Launcher::NativeDsBuildable(games[selected]); Launcher::PopupNativeBuilt() = Launcher::PopupNativeDs() && Launcher::NativeBuiltHere() && Launcher::NativeBuiltHere()(games[selected]);
                     Launcher::Popup3ds() = games[selected].platform == Launcher::N3DS && !games[selected].comingSoon && !games[selected].hack; // (HD Texture Pack, #266)
 #elif defined(FULLDEX_NATIVE_PC_MAC)
-                if (selected >= 0 && selected < (int)games.size()) Launcher::PopupNativeDs() = Launcher::NativeDsMacBuildable(games[selected]);
+                if (selected >= 0 && selected < (int)games.size())
+                {
+                    Launcher::PopupNativeDs() = Launcher::NativeDsMacBuildable(games[selected]);
+                    Launcher::PopupNativeBuilt() = games[selected].platform == Launcher::DS && Launcher::NativeBuiltHere() && Launcher::NativeBuiltHere()(games[selected]);
+                    Launcher::PopupNativeDeletable() = false;
+                }
+#else
+                if (selected >= 0 && selected < (int)games.size())
+                {
+                    Launcher::PopupNativeBuilt() = games[selected].platform == Launcher::DS && Launcher::NativeBuiltHere() && Launcher::NativeBuiltHere()(games[selected]);
+#ifdef __ANDROID__
+                    Launcher::PopupNativeDeletable() = Launcher::PopupNativeBuilt() && Launcher::PopupExtra() == 0;
+#else
+                    Launcher::PopupNativeDeletable() = false;
+#endif
+                }
 #endif
 #ifdef __ANDROID__
                     Launcher::PopupGl() = games[selected].platform == Launcher::N3DS && !games[selected].comingSoon && JavaBool("threeDsCanForceOpenGl");
@@ -2239,12 +2308,33 @@ int PickGame(Folders& fo, std::vector<Launcher::Game>& games, int selected, bool
                 }
 #endif
 #if defined(SSR_N3DS_PC) && defined(FULLDEX_NATIVE_PC_MAC)
-                // (Black and White on a Mac: Put On This Mac builds the game's code on this Mac, the same dialog; native_pc_mac.h)
+                // (Delete Native Build on Mac: removes the native build folder after a question; it plays in the emulator again)
+                if (item == 9 && valid && Launcher::PopupNativeBuilt() && games[selected].platform == Launcher::DS)
+                {
+                    N3ds::SetupOpenDeleteNative(fo.dir, games[selected]);
+                    F.dialog = 21; F.drow = 0;
+                    N3ds::SetupFill(F);
+                    return;
+                }
+                // (Put On This Mac: builds the native Mac game from the player's ROM, the same dialog; native_pc_mac.h)
                 if (item == 9 && valid && Launcher::PopupNativeDs())
                 {
                     N3ds::SetupOpenAndGo(fo.dir, games[selected], 6);
                     F.dialog = 21; F.drow = 0;
                     N3ds::SetupFill(F);
+                    return;
+                }
+#endif
+#if defined(SSR_ANDROID_NATIVE_DS)
+                if (item == 14 && valid && Launcher::PopupNativeDeletable() && games[selected].platform == Launcher::DS)
+                {
+                    const std::string name = Launcher::TitleCase(games[selected].name);
+                    F.dTitle = "Delete Native Build";
+                    F.dMsg = "This removes the native build of " + name + ". Your ROM and saves stay, and " + name + " plays in the emulator again.";
+                    F.dItems = { "Delete Native Build", "Cancel" };
+                    F.dPaths = { "#delete-native", "#close" };
+                    F.dialog = 31;
+                    F.drow = 0;
                     return;
                 }
 #endif
@@ -2346,7 +2436,22 @@ int PickGame(Folders& fo, std::vector<Launcher::Game>& games, int selected, bool
                     Launcher::PopupNativeDs() = Launcher::NativeDsBuildable(games[selected]); Launcher::PopupNativeBuilt() = Launcher::PopupNativeDs() && Launcher::NativeBuiltHere() && Launcher::NativeBuiltHere()(games[selected]);
                     Launcher::Popup3ds() = games[selected].platform == Launcher::N3DS && !games[selected].comingSoon && !games[selected].hack; // (HD Texture Pack, #266)
 #elif defined(FULLDEX_NATIVE_PC_MAC)
-                if (selected >= 0 && selected < (int)games.size()) Launcher::PopupNativeDs() = Launcher::NativeDsMacBuildable(games[selected]);
+                if (selected >= 0 && selected < (int)games.size())
+                {
+                    Launcher::PopupNativeDs() = Launcher::NativeDsMacBuildable(games[selected]);
+                    Launcher::PopupNativeBuilt() = games[selected].platform == Launcher::DS && Launcher::NativeBuiltHere() && Launcher::NativeBuiltHere()(games[selected]);
+                    Launcher::PopupNativeDeletable() = false;
+                }
+#else
+                if (selected >= 0 && selected < (int)games.size())
+                {
+                    Launcher::PopupNativeBuilt() = games[selected].platform == Launcher::DS && Launcher::NativeBuiltHere() && Launcher::NativeBuiltHere()(games[selected]);
+#ifdef __ANDROID__
+                    Launcher::PopupNativeDeletable() = Launcher::PopupNativeBuilt() && Launcher::PopupExtra() == 0;
+#else
+                    Launcher::PopupNativeDeletable() = false;
+#endif
+                }
 #endif
 #ifdef __ANDROID__
                 Launcher::PopupGl() = games[selected].platform == Launcher::N3DS && !games[selected].comingSoon && JavaBool("threeDsCanForceOpenGl");
@@ -2745,6 +2850,33 @@ int PickGame(Folders& fo, std::vector<Launcher::Game>& games, int selected, bool
             }
             else Launcher::SavesPick(pick);
             savesRequest();
+            return;
+        }
+        if (F.dialog == 31)
+        {
+            const bool doDel = F.drow == 0 && selected >= 0 && selected < (int)games.size();
+            closeDialog();
+#if defined(SSR_ANDROID_NATIVE_DS)
+            if (doDel)
+            {
+                const std::string lib = NativeIos::Lib(fo.dir, games[selected]);
+                std::error_code ec;
+                if (!lib.empty())
+                {
+                    const std::filesystem::path p = std::filesystem::u8path(lib);
+                    std::filesystem::remove_all(p.parent_path(), ec);
+                    if (const char* in = SDL_AndroidGetInternalStoragePath())
+                    {
+                        std::error_code ec2;
+                        std::filesystem::remove(std::filesystem::path(in) / "native" / p.filename(), ec2);
+                    }
+                    fprintf(stderr, "[native] delete %s: %s\n", p.parent_path().u8string().c_str(), ec ? ec.message().c_str() : "deleted");
+                    note = ec ? "COULD NOT DELETE NATIVE BUILD" : "NATIVE BUILD DELETED";
+                }
+            }
+#else
+            (void)doDel;
+#endif
             return;
         }
         if (F.dialog == 30)
@@ -4155,7 +4287,22 @@ int PickGame(Folders& fo, std::vector<Launcher::Game>& games, int selected, bool
 #elif defined(FULLDEX_NATIVE_PC_LINUX)
             if (selected < (int)games.size()) { Launcher::PopupNativeDs() = Launcher::NativeDsBuildable(games[selected]); Launcher::PopupNativeBuilt() = Launcher::PopupNativeDs() && Launcher::NativeBuiltHere() && Launcher::NativeBuiltHere()(games[selected]); Launcher::Popup3ds() = games[selected].platform == Launcher::N3DS && !games[selected].comingSoon && !games[selected].hack; }
 #elif defined(FULLDEX_NATIVE_PC_MAC)
-                if (selected >= 0 && selected < (int)games.size()) Launcher::PopupNativeDs() = Launcher::NativeDsMacBuildable(games[selected]);
+                if (selected >= 0 && selected < (int)games.size())
+                {
+                    Launcher::PopupNativeDs() = Launcher::NativeDsMacBuildable(games[selected]);
+                    Launcher::PopupNativeBuilt() = games[selected].platform == Launcher::DS && Launcher::NativeBuiltHere() && Launcher::NativeBuiltHere()(games[selected]);
+                    Launcher::PopupNativeDeletable() = false;
+                }
+#else
+                if (selected >= 0 && selected < (int)games.size())
+                {
+                    Launcher::PopupNativeBuilt() = games[selected].platform == Launcher::DS && Launcher::NativeBuiltHere() && Launcher::NativeBuiltHere()(games[selected]);
+#ifdef __ANDROID__
+                    Launcher::PopupNativeDeletable() = Launcher::PopupNativeBuilt() && Launcher::PopupExtra() == 0;
+#else
+                    Launcher::PopupNativeDeletable() = false;
+#endif
+                }
 #endif
             Launcher::Focus().popup = atoi(testItem); testItem = nullptr; choose();
         }
@@ -5512,10 +5659,10 @@ bool Start(int& argc, char**& argv)
             continue;
         }
 #endif
+        const bool emulatorOnce = std::exchange(Launcher::PlayWithEmulatorOnce(), false); // (Play (Emulator))
 #if defined(SSR_N3DS_PC) && (defined(_WIN32) || defined(FULLDEX_NATIVE_PC_LINUX) || defined(FULLDEX_NATIVE_PC_MAC))
         // A DS game with its native program on this PC (Put On This PC): that program plays it, then the list again.
         // (A ROM it was not made from, or one it can't start, plays here as before.)
-        const bool emulatorOnce = std::exchange(Launcher::PlayWithEmulatorOnce(), false); // (Play (Emulator))
         if (games[chosen].platform == Launcher::DS && !emulatorOnce)
         {
             const std::string exe = N3ds::NativePcProgram(fo.dir, games[chosen]);
@@ -5548,7 +5695,7 @@ bool Start(int& argc, char**& argv)
 #if defined(SSR_IOS_NATIVE_DS) || defined(SSR_MAC_NATIVE_DS) || defined(SSR_ANDROID_NATIVE_DS)
         // A DS game whose native code the player's PC made (Put On My iPhone): it plays in FullDex's own process
         // (native_ios.h), then the list again. (A ROM it was not made from plays in the emulator, as before.)
-        if (games[chosen].platform == Launcher::DS)
+        if (games[chosen].platform == Launcher::DS && !emulatorOnce)
         {
             const std::string lib = NativeIos::Lib(fo.dir, games[chosen]);
             if (!lib.empty())

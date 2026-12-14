@@ -237,9 +237,26 @@ static void FillUpdateStatus(bool working)
 #endif
 }
 
+static std::string NativeDsProgram(const Launcher::Game& g);
+
 int PickGame(const std::vector<Launcher::Game>& gamesIn, int selected, const std::string& cfgPath, int autoFrames = 0)
 {
     Launcher::SnowReset(); // (CHRISTMAS SNOW: the pile starts again each time the list opens, after a game too)
+    Launcher::NativeBuiltHere() = [](const Launcher::Game& g) {
+        if (g.platform != Launcher::DS || g.code.size() != 4) return false;
+        static std::map<std::string, std::pair<long long, bool>> seen;
+        const std::string c = g.code.substr(0, 3);
+        const char* nro = c == "CPU" ? "sdmc:/switch/fulldex-native-platinum/fulldex-native-platinum.nro"
+                        : c == "IPK" ? "sdmc:/switch/fulldex-native-heartgold/fulldex-native-heartgold.nro"
+                        : c == "IPG" ? "sdmc:/switch/fulldex-native-soulsilver/fulldex-native-soulsilver.nro"
+                        : c == "IRB" ? "sdmc:/switch/fulldex-native-black/fulldex-native-black.nro"
+                        : c == "IRA" ? "sdmc:/switch/fulldex-native-white/fulldex-native-white.nro" : nullptr;
+        struct stat st;
+        if (!nro || stat(nro, &st) != 0) { seen.erase(g.rom); return false; }
+        auto& e = seen[g.rom];
+        if (e.first != (long long)st.st_mtime) e = { (long long)st.st_mtime, !NativeDsProgram(g).empty() };
+        return e.second;
+    };
     bool pageUpdateWork = false; // (Check Now / Install Now on the Updates page: done at the next pass)
     Framebuffer fb;
     if (R_FAILED(framebufferCreate(&fb, nwindowGetDefault(), 1280, 720, PIXEL_FORMAT_RGBA_8888, 2))) return selected;
@@ -837,6 +854,23 @@ int PickGame(const std::vector<Launcher::Game>& gamesIn, int selected, const std
                         }
                         else closeDialog();
                     }
+                    else if (F.dialog == 31)
+                    {
+                        const bool doDel = F.drow == 0;
+                        closeDialog();
+                        if (doDel)
+                        {
+                            const std::string nro = NativeDsProgram(games[selected]);
+                            std::error_code ec;
+                            if (!nro.empty())
+                            {
+                                const std::filesystem::path dir = std::filesystem::u8path(nro).parent_path();
+                                std::filesystem::remove_all(dir, ec);
+                                fprintf(stderr, "[native] delete %s: %s\n", dir.u8string().c_str(), ec ? ec.message().c_str() : "deleted");
+                                note = ec ? "COULD NOT DELETE NATIVE BUILD" : "NATIVE BUILD DELETED";
+                            }
+                        }
+                    }
                     else if (F.dialog == 15) { const std::string pick = F.drow < (int)F.dPaths.size() ? F.dPaths[F.drow] : std::string("#close"); if (Launcher::ThemePick(pick) != 1) closeDialog(); } // (a theme: Apply, Delete)
                     else if (F.dialog >= 10 && F.dialog <= 12) { const bool yes = F.dialog == 11 && F.drow == 0; closeDialog(); if (yes) quitList = true; } // (the beer message: its code is scanned; Quit Fulldex?: Quit)
                     else if (F.dialog == 17 || F.dialog == 18) Launcher::SavesPick(F.drow < (int)F.dPaths.size() ? F.dPaths[F.drow] : std::string("#close")); // (Manage Saves' dialogs)
@@ -916,6 +950,17 @@ int PickGame(const std::vector<Launcher::Game>& gamesIn, int selected, const std
                     else if (item == 4) Launcher::OpenSaves(g, SavePath(g)); // (Manage Saves: a page of its own, saves_page.h)
                     else if (item == 5) Launcher::OpenAddToTab(g.rom);
                     else if (item == 6) { F.dialog = 1; F.drow = 0; }
+                    else if (item == 13) { Launcher::PlayWithEmulatorOnce() = true; play = true; }
+                    else if (item == 14)
+                    {
+                        const std::string name = Launcher::TitleCase(g.name);
+                        F.dTitle = "Delete Native Build";
+                        F.dMsg = "This removes the native build of " + name + ". Your ROM and saves stay, and " + name + " plays in the emulator again.";
+                        F.dItems = { "Delete Native Build", "Cancel" };
+                        F.dPaths = { "#delete-native", "#close" };
+                        F.dialog = 31;
+                        F.drow = 0;
+                    }
                 }
             }
             else
@@ -1898,8 +1943,13 @@ bool Start(int& argc, char**& argv)
                 {
                     // (a hack is known for certain first, so that it never plays with its game's save)
                     Launcher::ConfirmHack(games, (size_t)chosen, dir + "/saves", SavePathFor);
-                    const std::string nat = NativeDsProgram(games[chosen]);
-                    if (!nat.empty() && !StartNativeDs(games[chosen], nat)) return false;
+                    const bool emulatorOnce = Launcher::PlayWithEmulatorOnce();
+                    Launcher::PlayWithEmulatorOnce() = false;
+                    if (!emulatorOnce)
+                    {
+                        const std::string nat = NativeDsProgram(games[chosen]);
+                        if (!nat.empty() && !StartNativeDs(games[chosen], nat)) return false;
+                    }
                 }
                 if (!g_self.empty() && envHasNextLoad())
                 {

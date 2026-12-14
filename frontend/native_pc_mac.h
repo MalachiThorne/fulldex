@@ -253,6 +253,13 @@ inline void SetupOpen(const std::string& appDir, const Launcher::Game& g, int ki
     j.rom = g.rom;
     j.error.clear();
 }
+inline void SetupOpenDeleteNative(const std::string& appDir, const Launcher::Game& g)
+{
+    SetupOpen(appDir, g, 6);
+    SetupJob& j = SJ();
+    std::lock_guard<std::mutex> l(j.m);
+    if (!j.running) j.screen = 7;
+}
 inline void SetupOpenAndGo(const std::string& appDir, const Launcher::Game& g, int kind)
 {
     SetupOpen(appDir, g, kind);
@@ -527,6 +534,15 @@ inline void SetupFill(Launcher::GlassFocus& F)
         F.dPaths = { "#hide", "#stop" };
         return;
     }
+    if (j.screen == 7)
+    {
+        v.steps.clear();
+        F.dTitle = "Delete Native Build";
+        F.dMsg = "This removes the native Mac build of " + n + ". Your ROM and saves stay, and " + n + " plays in the emulator again.";
+        F.dItems = { "Delete Native Build", "Cancel" };
+        F.dPaths = { "#delete-native", "#close" };
+        return;
+    }
     if (j.screen == 2)
     {
         v.step = 1;
@@ -558,6 +574,20 @@ inline bool SetupPick(const std::string& pick)
         }
         j.open = false;
         j.told = true;
+        return false;
+    }
+    if (pick == "#delete-native")
+    {
+        std::string dir;
+        {
+            std::lock_guard<std::mutex> l(j.m);
+            dir = NativePcDir(j.appDir, j.code);
+            j.open = false;
+            j.told = true;
+        }
+        std::error_code ec;
+        if (!dir.empty()) std::filesystem::remove_all(std::filesystem::u8path(dir), ec);
+        fprintf(stderr, "[ds setup] delete native %s: %s\n", dir.c_str(), ec ? ec.message().c_str() : "deleted");
         return false;
     }
     if (pick == "#again")
