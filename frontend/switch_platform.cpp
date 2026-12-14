@@ -57,6 +57,7 @@ namespace SwitchPlatform
 {
 void ExitTrace(const char* step);
 void ExitTraceIn(const std::string& dir);
+static std::string NativeDsProgram(const Launcher::Game& g);
 namespace
 {
 std::vector<std::string> g_args;
@@ -236,8 +237,6 @@ static void FillUpdateStatus(bool working)
     (void)working;
 #endif
 }
-
-static std::string NativeDsProgram(const Launcher::Game& g);
 
 int PickGame(const std::vector<Launcher::Game>& gamesIn, int selected, const std::string& cfgPath, int autoFrames = 0)
 {
