@@ -1,5 +1,6 @@
 // Updates for the all-games program. See updater.h.
 #include "updater.h"
+#include "ssr_os.h"
 #include "version.h"
 #include "sha256.h" // (a download is checked against the release's SHA256SUMS.txt)
 
