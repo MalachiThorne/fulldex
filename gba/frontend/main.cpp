@@ -461,19 +461,74 @@ inline int Labelled(int b)
 struct Pads
 {
     std::vector<SDL_GameController*> list;
+    // Joysticks SDL has no GameController layout for (generic USB/DirectInput pads): opened as raw
+    // SDL_Joystick, matching the launcher and DS player so controllers that work in the launcher
+    // keep working in GBA and Game Boy games too.
+    std::vector<SDL_Joystick*> joysticks;
+    mutable std::vector<int> axesUsable; // 0 checking, 1 usable, 2 stuck non-zero
+    std::vector<Uint32> openedAt;
     // (Held directions on any controller, with auto-repeat for the menus.)
     int heldDir = -1;
     Uint32 heldSince = 0, lastRepeat = 0, dirSeenAt = 0;
 
+    static int JoyButtonToController(int button)
+    {
+        static const int order[] = {
+            SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
+            SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,
+            SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START,
+            SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK, SDL_CONTROLLER_BUTTON_GUIDE
+        };
+        return button >= 0 && button < (int)(sizeof(order) / sizeof(order[0])) ? order[button] : -1;
+    }
+    bool Has(SDL_JoystickID id) const
+    {
+        for (SDL_GameController* c : list)
+            if (SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(c)) == id) return true;
+        for (SDL_Joystick* j : joysticks)
+            if (SDL_JoystickInstanceID(j) == id) return true;
+        return false;
+    }
+    bool HasJoystick(SDL_JoystickID id) const
+    {
+        for (SDL_Joystick* j : joysticks)
+            if (SDL_JoystickInstanceID(j) == id) return true;
+        return false;
+    }
     void Open(int index)
     {
-        if (!SDL_IsGameController(index)) return;
-        if (SDL_GameController* c = SDL_GameControllerOpen(index)) list.push_back(c);
+        if (Has(SDL_JoystickGetDeviceInstanceID(index))) return;
+        if (SDL_IsGameController(index))
+        {
+            if (SDL_GameController* c = SDL_GameControllerOpen(index)) list.push_back(c);
+            return;
+        }
+#if defined(GBAW_PHONE)
+        return;
+#else
+        SDL_Joystick* j = SDL_JoystickOpen(index);
+        if (!j) return;
+        if (SDL_JoystickNumButtons(j) < 2)
+        {
+            SDL_JoystickClose(j);
+            return;
+        }
+        joysticks.push_back(j);
+        axesUsable.push_back(SDL_JoystickNumAxes(j) >= 2 ? 0 : 2);
+        openedAt.push_back(SDL_GetTicks());
+        const char* name = SDL_JoystickName(j);
+        fprintf(stderr, "[gba] joystick without a known layout: %s (%d buttons, %d axes, %d hats)\n",
+            name ? name : "?", SDL_JoystickNumButtons(j), SDL_JoystickNumAxes(j), SDL_JoystickNumHats(j));
+#endif
     }
     void CloseAll()
     {
         for (SDL_GameController* c : list) SDL_GameControllerClose(c);
         list.clear();
+        for (SDL_Joystick* j : joysticks) SDL_JoystickClose(j);
+        joysticks.clear();
+        axesUsable.clear();
+        openedAt.clear();
     }
     void Close(SDL_JoystickID id)
     {
@@ -484,12 +539,35 @@ struct Pads
                 list.erase(list.begin() + (long)i);
                 return;
             }
+        for (size_t i = 0; i < joysticks.size(); i++)
+            if (SDL_JoystickInstanceID(joysticks[i]) == id)
+            {
+                SDL_JoystickClose(joysticks[i]);
+                joysticks.erase(joysticks.begin() + (long)i);
+                axesUsable.erase(axesUsable.begin() + (long)i);
+                openedAt.erase(openedAt.begin() + (long)i);
+                return;
+            }
     }
     // (b: as labelled, see Labelled.)
     bool Button(SDL_GameControllerButton b) const
     {
         for (SDL_GameController* c : list)
             if (SDL_GameControllerGetButton(c, (SDL_GameControllerButton)Labelled(b))) return true;
+        for (SDL_Joystick* j : joysticks)
+        {
+            const int nb = SDL_JoystickNumButtons(j);
+            for (int i = 0; i < nb; i++)
+                if (JoyButtonToController(i) == (int)b && SDL_JoystickGetButton(j, i)) return true;
+            if (SDL_JoystickNumHats(j) > 0)
+            {
+                const Uint8 h = SDL_JoystickGetHat(j, 0);
+                if (b == SDL_CONTROLLER_BUTTON_DPAD_UP && (h & SDL_HAT_UP)) return true;
+                if (b == SDL_CONTROLLER_BUTTON_DPAD_DOWN && (h & SDL_HAT_DOWN)) return true;
+                if (b == SDL_CONTROLLER_BUTTON_DPAD_LEFT && (h & SDL_HAT_LEFT)) return true;
+                if (b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT && (h & SDL_HAT_RIGHT)) return true;
+            }
+        }
         return false;
     }
     int Axis(SDL_GameControllerAxis a) const
@@ -499,6 +577,21 @@ struct Pads
         {
             const int v = SDL_GameControllerGetAxis(c, a);
             if (abs(v) > abs(best)) best = v;
+        }
+        if (a == SDL_CONTROLLER_AXIS_LEFTX || a == SDL_CONTROLLER_AXIS_LEFTY)
+        {
+            const int ax = a == SDL_CONTROLLER_AXIS_LEFTX ? 0 : 1;
+            for (size_t k = 0; k < joysticks.size(); k++)
+            {
+                SDL_Joystick* j = joysticks[k];
+                if (axesUsable[k] == 0 && SDL_GetTicks() - openedAt[k] >= 500)
+                    axesUsable[k] = (abs(SDL_JoystickGetAxis(j, 0)) < 8000 && abs(SDL_JoystickGetAxis(j, 1)) < 8000) ? 1 : 2;
+                if (axesUsable[k] == 1)
+                {
+                    const int v = SDL_JoystickGetAxis(j, ax);
+                    if (abs(v) > abs(best)) best = v;
+                }
+            }
         }
         return best;
     }
@@ -7125,6 +7218,12 @@ struct App
             case SDL_CONTROLLERDEVICEREMOVED:
                 pads.Close(e.cdevice.which);
                 break;
+            case SDL_JOYDEVICEADDED:
+                pads.Open(e.jdevice.which);
+                break;
+            case SDL_JOYDEVICEREMOVED:
+                pads.Close(e.jdevice.which);
+                break;
             case SDL_FINGERDOWN:
             case SDL_FINGERMOTION:
             case SDL_FINGERUP:
@@ -7148,8 +7247,16 @@ struct App
                     }
                 }
                 break;
+            case SDL_JOYBUTTONDOWN:
             case SDL_CONTROLLERBUTTONDOWN:
             {
+                int rawBtn = e.type == SDL_CONTROLLERBUTTONDOWN ? (int)e.cbutton.button : -1;
+                if (e.type == SDL_JOYBUTTONDOWN)
+                {
+                    if (!pads.HasJoystick(e.jbutton.which)) break;
+                    rawBtn = Pads::JoyButtonToController(e.jbutton.button);
+                    if (rawBtn < 0) break;
+                }
                 padLast = true;
                 touchUi = false;
 #ifdef GBAW_EMBEDDED
@@ -7157,12 +7264,12 @@ struct App
                 if (keysCapture >= 0 && keysPad && SDL_GetTicks() - keysAt > 200)
                 {
                     if (SDL_GetTicks() - keysAt > 5000) { keysCapture = -1; const int sel = pause.selected; BuildPause(); pause.selected = sel; }
-                    else KeysTake(true, e.cbutton.button);
+                    else KeysTake(true, rawBtn);
                     break;
                 }
 #endif
                 const bool byLabel = ByLabel();
-                const int b = Labelled(e.cbutton.button);
+                const int b = e.type == SDL_CONTROLLERBUTTONDOWN ? Labelled(rawBtn) : rawBtn;
                 if (b == (byLabel ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_B)) in.accept = true;
                 if (b == (byLabel ? SDL_CONTROLLER_BUTTON_B : SDL_CONTROLLER_BUTTON_A)) in.back = true;
                 if (b == SDL_CONTROLLER_BUTTON_Y && screen == LIST) in.settings = true;
@@ -7201,9 +7308,16 @@ struct App
                 }
                 break;
             }
+            case SDL_JOYBUTTONUP:
             case SDL_CONTROLLERBUTTONUP:
             {
-                const int b = Labelled(e.cbutton.button);
+                int b = e.type == SDL_CONTROLLERBUTTONUP ? Labelled(e.cbutton.button) : -1;
+                if (e.type == SDL_JOYBUTTONUP)
+                {
+                    if (!pads.HasJoystick(e.jbutton.which)) break;
+                    b = Pads::JoyButtonToController(e.jbutton.button);
+                    if (b < 0) break;
+                }
                 const Uint32 now = SDL_GetTicks();
                 if (b == SDL_CONTROLLER_BUTTON_START && plusHeld)
                 {
@@ -7944,6 +8058,9 @@ std::vector<ListGame> Find(const std::string& roms, const std::string& saves)
         const unsigned char* own = nullptr;
         size_t ownSize = 0;
         l.art = g.patch.empty() ? std::string() : (!hack || thatHack) && Art(g.patch, own, ownSize) ? g.patch : Games::ArtCode(g.sha1);
+        if (l.art.empty() && g.known && Games::IsGbFileName(g.fileName))
+            for (const char* gb : { "red", "blue", "yellow", "gold", "silver", "crystal" })
+                if (g.key.rfind(gb, 0) == 0 && Art(gb, own, ownSize)) { l.art = gb; break; }
         if (thatHack) l.name = hack->name; // (its name rather than the file's: RadicalRed.gba reads RADICALRED)
         l.hasSave = g.hasSave;
         l.widescreen = !g.patch.empty();

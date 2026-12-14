@@ -95,7 +95,7 @@ inline void AddWithGbaFolder(const std::string& roms, const std::string& saves, 
     const size_t before = games.size();
     Add(roms, saves, games, artCache);
     const size_t mine = games.size();
-    std::vector<std::string> subs;
+    std::vector<std::string> subs, gbSubs;
     if (DIR* d = opendir(roms.c_str()))
     {
         while (dirent* e = readdir(d))
@@ -103,8 +103,9 @@ inline void AddWithGbaFolder(const std::string& roms, const std::string& saves, 
             std::string n = e->d_name;
             for (char& ch : n) ch = (char)tolower((unsigned char)ch);
             struct stat st;
-            if (n == "gba" && stat((roms + "/" + e->d_name).c_str(), &st) == 0 && S_ISDIR(st.st_mode))
-                subs.push_back(roms + "/" + e->d_name);
+            if (stat((roms + "/" + e->d_name).c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+            if (n == "gba") subs.push_back(roms + "/" + e->d_name);
+            else if (n == "gb" || n == "gbc") gbSubs.push_back(roms + "/" + e->d_name);
         }
         closedir(d);
     }
@@ -116,6 +117,8 @@ inline void AddWithGbaFolder(const std::string& roms, const std::string& saves, 
             for (size_t j = before; j < mine; j++)
                 if (games[j].code == games[i].code) games[i].where = "IN GBA FOLDER";
     }
+    for (const std::string& sub : gbSubs)
+        Add(sub, saves, games, artCache);
 }
 
 }

@@ -15,6 +15,10 @@ ENVF="$IN/gba.env"
 rm -f "$ENVF"
 SRC="$HERE/gba"
 [ -f "$SRC/frontend/embed.h" ] || SRC="$IN/gba"
+if [ -d "$IN/gba/art" ] && [ "$SRC" != "$IN/gba" ]; then
+    mkdir -p "$SRC/art"
+    cp -f "$IN/gba/art"/*.jpg "$SRC/art/" 2>/dev/null || true
+fi
 if [ ! -f "$SRC/frontend/embed.h" ]; then
     echo "No GBA sources in this checkout or the inputs (DS games only)"
     exit 0

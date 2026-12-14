@@ -158,7 +158,9 @@ bool ZipRomUnpack(const std::string& zip, std::string& made, std::string& why)
         if (name.empty() || name.back() == '/' || name.find("..") != std::string::npos) continue;
         std::string low = name;
         for (char& c : low) c = (char)tolower((unsigned char)c);
-        if (low.size() < 5 || (low.compare(low.size() - 4, 4, ".nds") != 0 && low.compare(low.size() - 4, 4, ".gba") != 0)) continue;
+        const size_t dot = low.find_last_of('.');
+        const std::string ext = dot == std::string::npos ? std::string() : low.substr(dot);
+        if (dot == 0 || (ext != ".nds" && ext != ".gba" && ext != ".gb" && ext != ".gbc")) continue;
         const size_t slash = name.find_last_of("/\\");
         const std::string target = dir + "/" + (slash == std::string::npos ? name : name.substr(slash + 1));
         if (FILE* there = fopen(target.c_str(), "rb")) { fclose(there); add(target); continue; }
@@ -167,14 +169,13 @@ bool ZipRomUnpack(const std::string& zip, std::string& made, std::string& why)
         {
             std::string same;
             std::error_code ec;
-            const std::string ext = low.substr(low.size() - 4);
             for (const auto& o : std::filesystem::directory_iterator(std::filesystem::u8path(dir), std::filesystem::directory_options::skip_permission_denied, ec))
             {
                 std::error_code fec;
                 if (!o.is_regular_file(fec) || o.file_size(fec) != usize || fec) continue;
                 std::string on = o.path().filename().u8string();
                 for (char& c : on) c = (char)tolower((unsigned char)c);
-                if (on.size() < 5 || on.compare(on.size() - 4, 4, ext) != 0) continue;
+                if (on.size() <= ext.size() || on.compare(on.size() - ext.size(), ext.size(), ext) != 0) continue;
                 FILE* of = fopen(o.path().u8string().c_str(), "rb");
                 if (!of) continue;
                 std::vector<unsigned char> other(usize);
