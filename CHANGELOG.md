@@ -1,7 +1,7 @@
 # Changelog
 
 
-## FullDex 1.9.2 (13 December 2026)
+## FullDex 1.9.2 (14 December 2026)
 
 - **The Discord link works again** (#333). The About page and Support FullDex's QR code use the new invite, which doesn't expire.
 - **GBA games: keys you give the directions or buttons in KEYS AND BUTTONS no longer also press L or R** (#292). The usual keys (W and S for R, Q and A for L, X, Z, the arrows) only act when no action has been given that key: with W, A, S and D made the directions, up and down also held R and left held L, so the Pokemon and Bag menus took no up, down or B.
@@ -37,6 +37,9 @@
 - **DS games: overworld zoom is capped at 1.5x** (#354). At 2x zoom out, Platinum and Black exposed unloaded map chunk borders past the loaded area; capping zoom at 1.5x across all DS games (as HeartGold and SoulSilver already did) keeps the picture clean, and saved 2x settings clamp automatically to 1.5x.
 - **DS games: Pokemon cries and battle sound effects stay audible during Speed Up Waits** (#353). When Speed Up Waits speeds up automatically without Fast Forward held, FullDex now keeps live audio instead of switching to the music-only steady track.
 - **DS games: touch-cursor hint banner shows once per session.** The right-stick touch cursor hint no longer repeats on every battle turn in Boundless Black 2 and touch-only screens.
+- **Launcher: cover art lookup works for `.gb` files and `.jpeg` sidecar covers.** Fixed filename stem trimming for 2-letter extensions and added `.jpeg` alongside `.jpg`/`.png`.
+- **macOS: 3DS games recognised and playable instead of stuck on Coming Soon** (#282). The Mac app now looks inside `Contents/Resources/3ds/program` for its bundled 3DS engine, and reports incomplete/truncated `.3ds` dumps clearly before preparation instead of opening a blank screen.
+- **macOS and iOS: Put On This Mac and Put On My iPhone native DS fixes.** Mac native builds now use a space-free work folder (fixing `wabt` build failures under `~/Library/Application Support`), the Mac/iOS hosted DS engine checks `FULLDEX_DIR` before `/proc/self/exe` so native Black and White launch properly, the Mac and iOS `libntr` kits include the updated single-screen scene engine and SDK `.tbd` stubs, and iOS now checks `pokemon-ds-wide-ios.ipa` for updates instead of the macOS download.
 
 ## FullDex 1.9.1 (9 December 2026)
 
