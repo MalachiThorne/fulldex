@@ -902,8 +902,6 @@ struct App
     int zoomAsk = 0;
     bool sceneFresh = false;
     int wideExtra = -1;
-    int narrowFrames = 0; // (frames the game has drawn only its 240 columns of a wide picture: #303)
-    int wideAgainFrames = 0; // (frames since, centred, the wide columns had a picture again: #271)
     GbWide::Layer gbWide; // (a Game Boy game's columns either side, from its map)
     bool gbWidePatched = false; // (its wide patch applied: its states are made with it)
     std::string gbCart; // (the cartridge's SHA-1, before any patch)
@@ -6546,61 +6544,36 @@ struct App
             zoomDrawCost = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
             return;
         }
-        // (#303: a game drawing only its own 240 columns while the picture is laid out wide (the
-        // widescreen patch not running, for whatever reason) stood at the left of a wide frame, black
-        // on its right. Where the columns right of the 240 stay black for a second while those at
-        // the left of a wide picture don't (a dark cave is black on both sides), the 240 are shown
-        // centred instead, until the wide columns have a picture again. Not a Game Boy game: the
-        // renderer draws its columns.)
-        if (wideExtra > 0 && !gb)
+        // mGBA centers native-width frames and fades the sides in its wide output.
+        // Keep that canvas width even when a wide room has a dark strip beside it.
+        // Retain the check for older save states created without the widescreen patch.
+        if (wideExtra > 0 && !gb && narrowCheckUntil && gameFrames < narrowCheckUntil)
         {
-            bool rightBlack = true, leftBlack = true;
-            for (int y = 0; y < GbaH && (rightBlack || leftBlack); y += 4)
+            // (Centred: the outer columns on both sides black, the 240 between them not.)
+            bool outerBlack = true, middleLit = false;
+            for (int y = 0; y < GbaH && outerBlack; y += 4)
+                for (int x = 0; x < wideExtra && outerBlack; x += 2)
+                    if ((video[(size_t)y * MaxW + x] & 0xFFFFFF) || (video[(size_t)y * MaxW + GbaW + wideExtra + x] & 0xFFFFFF)) outerBlack = false;
+            for (int y = 0; y < GbaH && !middleLit; y += 8)
+                for (int x = wideExtra; x < wideExtra + GbaW && !middleLit; x += 8)
+                    if (video[(size_t)y * MaxW + x] & 0xFFFFFF) middleLit = true;
+            bothBlackFrames = outerBlack && middleLit ? bothBlackFrames + 1 : 0;
+            if (bothBlackFrames == 120)
             {
-                for (int x = GbaW; x < GbaW + 2 * wideExtra && rightBlack; x += 2)
-                    if (video[(size_t)y * MaxW + x] & 0xFFFFFF) rightBlack = false;
-                for (int x = 0; x < 2 * wideExtra && leftBlack; x += 2)
-                    if (video[(size_t)y * MaxW + x] & 0xFFFFFF) leftBlack = false;
-            }
-            // (#271: once centred, back to wide only after the right columns have had a picture for
-            // half a second: a phone's wide picture flipped between centred and wide many times a
-            // second where the right columns went black for a moment, the picture jumping side to side.)
-            if (rightBlack && !leftBlack) { if (narrowFrames < 1000) narrowFrames++; wideAgainFrames = 0; }
-            else if (narrowFrames >= 60 && ++wideAgainFrames < 30) {} // (centred a moment longer)
-            else { narrowFrames = 0; wideAgainFrames = 0; }
-            // (Both sides black for two seconds just after a state was loaded: a state made before the
-            // widescreen patch ran (an older one, from before its mark was kept). Not kept again as the
-            // automatic state, so the next start, from the save, is wide again.)
-            if (narrowCheckUntil && gameFrames < narrowCheckUntil)
-            {
-                // (Centred: the outer columns on both sides black, the 240 between them not.)
-                bool outerBlack = true, middleLit = false;
-                for (int y = 0; y < GbaH && outerBlack; y += 4)
-                    for (int x = 0; x < wideExtra && outerBlack; x += 2)
-                        if ((video[(size_t)y * MaxW + x] & 0xFFFFFF) || (video[(size_t)y * MaxW + GbaW + wideExtra + x] & 0xFFFFFF)) outerBlack = false;
-                for (int y = 0; y < GbaH && !middleLit; y += 8)
-                    for (int x = wideExtra; x < wideExtra + GbaW && !middleLit; x += 8)
-                        if (video[(size_t)y * MaxW + x] & 0xFFFFFF) middleLit = true;
-                bothBlackFrames = outerBlack && middleLit ? bothBlackFrames + 1 : 0;
-                if (bothBlackFrames == 120)
+                narrowCheckUntil = 0;
+                fprintf(stderr, "[gba] the state loaded draws 240 columns: made without widescreen; not kept as the automatic state\n");
+                if (autoStatePlayed && !autoStatePath.empty())
                 {
-                    narrowCheckUntil = 0;
-                    fprintf(stderr, "[gba] the state loaded draws 240 columns: made without widescreen; not kept as the automatic state\n");
-                    if (autoStatePlayed && !autoStatePath.empty())
-                    {
-                        autoStateBlocked = true;
-                        std::remove(autoStatePath.c_str());
-                        std::remove((autoStatePath + ".save").c_str());
-                        std::remove((autoStatePath + ".rom").c_str());
-                    }
-                    Toast("THIS STATE WAS MADE WITHOUT WIDESCREEN. SAVE IN THE GAME, THEN START IT AGAIN FOR WIDESCREEN", 8000);
+                    autoStateBlocked = true;
+                    std::remove(autoStatePath.c_str());
+                    std::remove((autoStatePath + ".save").c_str());
+                    std::remove((autoStatePath + ".rom").c_str());
                 }
+                Toast("THIS STATE WAS MADE WITHOUT WIDESCREEN. SAVE IN THE GAME, THEN START IT AGAIN FOR WIDESCREEN", 8000);
             }
-            else narrowCheckUntil = 0;
-            if (narrowFrames == 60) fprintf(stderr, "[gba] the game draws 240 columns, not the wide picture: shown centred (#303)\n");
         }
-        else narrowFrames = 0;
-        const int w = gb ? GbW + 2 * wideExtra : narrowFrames >= 60 ? GbaW : GbaW + 2 * wideExtra;
+        else narrowCheckUntil = 0;
+        const int w = (gb ? GbW : GbaW) + 2 * wideExtra;
         const int H = gb ? GbH : GbaH;
         int ow, oh;
         SDL_GetRendererOutputSize(ren, &ow, &oh);
