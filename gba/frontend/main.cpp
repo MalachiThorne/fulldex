@@ -964,6 +964,7 @@ struct App
     Uint32 navResetAsk = 0;
     uint32_t navKeysWas = 0;
     unsigned long long navBattleAt = 0;
+    bool navRepelAvailable = false;
     SDL_Texture* navTex = nullptr;
     int navTexW = 0, navTexH = 0;
     std::vector<int> glassRow;
@@ -4674,21 +4675,25 @@ struct App
         }
         return rows;
     }
-    // COMPANION: the paused game read now (its memory through the core's bus), and the party's
-    // pictures from the ROM (gba_dex.h, which COMPANION loads too for names and places).
-    void ReadCompanion()
+    // Read the current game data through the core's bus.
+    GbaCompanion::Snapshot CompanionSnapshot() const
     {
-        LoadDex();
-        comp = GbaCompanion::Snapshot();
-        compPics.clear();
-        if (!compConfig || !core) return;
-        comp = GbaCompanion::Take(*compConfig, [&](uint32_t at, uint32_t n, uint8_t* out) {
+        if (!compConfig || !core) return {};
+        return GbaCompanion::Take(*compConfig, [&](uint32_t at, uint32_t n, uint8_t* out) {
             const bool ram = (at >= 0x02000000u && at + n <= 0x02040000u) || (at >= 0x03000000u && at + n <= 0x03008000u) ||
                              (at >= 0x08000000u && at + n <= 0x08000000u + dexRom.size());
             if (!ram) return false;
             for (uint32_t i = 0; i < n; i++) out[i] = (uint8_t)core->busRead8(core, at + i);
             return true;
         });
+    }
+    // Companion pages also need Pokédex data and the party pictures from the ROM.
+    void ReadCompanion()
+    {
+        LoadDex();
+        comp = CompanionSnapshot();
+        compPics.clear();
+        if (!compConfig || !core) return;
         for (const auto& m : comp.party) compPics.push_back(dex.Front(m.species, false));
         foePic = comp.inBattle ? dex.Front(comp.foe.species, false) : GbaDex::Picture();
         foeTeamPics.clear();
@@ -5866,8 +5871,10 @@ struct App
     // (The strongest Repel in the Bag, as the DS games' Nav takes: Max Repel, Super Repel, Repel; 0 none.)
     int NavRepel() const
     {
+        if (!items.Supported()) return 0;
+        const auto snapshot = CompanionSnapshot();
         for (int id : { 84, 83, 86 })
-            for (const auto& p : comp.pockets)
+            for (const auto& p : snapshot.pockets)
                 for (const auto& it : p.second)
                     if (it.id == id && it.quantity > 0) return id;
         return 0;
@@ -5877,7 +5884,7 @@ struct App
         switch (app)
         {
         case NAV_FLY: return !fly.Supported();
-        case NAV_REPEL: return !items.Supported() || !NavRepel();
+        case NAV_REPEL: return !navRepelAvailable;
         case NAV_PARTY: case NAV_PC: case NAV_MAP: case NAV_BAG: return !compConfig;
         default: return false;
         }
@@ -5923,8 +5930,8 @@ struct App
             if (navRepelDue && !navOpen && items.FieldFree())
             {
                 navRepelDue = false;
-                ReadCompanion();
-                if (NavRepel()) { navOpen = true; navSel = NAV_REPEL; navResetAsk = 0; navKeysWas = keys; navRepelAsk = true; }
+                navRepelAvailable = NavRepel() != 0;
+                if (navRepelAvailable) { navOpen = true; navSel = NAV_REPEL; navResetAsk = 0; navKeysWas = keys; navRepelAsk = true; }
             }
         }
         if (navToggle)
@@ -5933,7 +5940,9 @@ struct App
             navOpen = !navOpen;
             navResetAsk = 0;
             navKeysWas = keys;
-            if (navOpen) ReadCompanion();
+            // The watch only needs to know if the player has a Repel. Load the
+            // Pokédex and portraits when a companion page is actually chosen.
+            if (navOpen) navRepelAvailable = NavRepel() != 0;
             else { holdKeys = true; return 0; }
         }
         if (!navOpen) return keys;
@@ -5979,7 +5988,6 @@ struct App
         case NAV_REPEL:
         {
             if (!items.Supported()) { Toast("REPEL ISN'T AVAILABLE FOR THIS GAME YET"); return; }
-            ReadCompanion();
             const int id = NavRepel();
             if (!id) { Toast("NO REPEL IN YOUR BAG"); return; }
             int steps = 0;
@@ -6103,7 +6111,12 @@ struct App
         if (navReturn >= 0 && pageWas == navReturn && (pausePage == P_COMP || pausePage == P_ROOT))
         {
             navReturn = -1;
-            if (paused) { Resume(); navOpen = true; }
+            if (paused)
+            {
+                Resume();
+                navRepelAvailable = NavRepel() != 0;
+                navOpen = true;
+            }
         }
         if (pausePage != pageWas || pause.selected != selWas) glassSel = -1; // (the row the action chose)
         glassSlider = glassPick = -1;
