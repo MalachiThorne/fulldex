@@ -2855,7 +2855,7 @@ int PickGame(Folders& fo, std::vector<Launcher::Game>& games, int selected, bool
         if (F.dialog == 31)
         {
             const bool doDel = F.drow == 0 && selected >= 0 && selected < (int)games.size();
-            closeDialog();
+            dialogClose();
 #if defined(SSR_ANDROID_NATIVE_DS)
             if (doDel)
             {
