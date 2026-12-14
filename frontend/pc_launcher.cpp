@@ -5610,7 +5610,11 @@ bool Start(int& argc, char**& argv)
         }
 #endif
         if (chosen < 0) return false;
-#ifndef __ANDROID__
+#ifdef __ANDROID__
+        // (#326: a pinned home screen shortcut uses --game. Quit closes its Activity
+        // after the game saves. Opening a ROM file still returns to the library.)
+        g_direct = directGame >= 0 && !direct.empty();
+#else
         // (#196: a game started directly (a Steam or desktop shortcut, --rom, --game) ends the program when it is
         // quit, back to Steam or the desktop, rather than opening the list.)
         g_direct = directGame >= 0;
