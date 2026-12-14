@@ -40,6 +40,9 @@
 - **Launcher: cover art lookup works for `.gb` files and `.jpeg` sidecar covers.** Fixed filename stem trimming for 2-letter extensions and added `.jpeg` alongside `.jpg`/`.png`.
 - **macOS: 3DS games recognised and playable instead of stuck on Coming Soon** (#282). The Mac app now looks inside `Contents/Resources/3ds/program` for its bundled 3DS engine, and reports incomplete/truncated `.3ds` dumps clearly before preparation instead of opening a blank screen.
 - **macOS and iOS: Put On This Mac and Put On My iPhone native DS fixes.** Mac native builds now use a space-free work folder (fixing `wabt` build failures under `~/Library/Application Support`), the Mac/iOS hosted DS engine checks `FULLDEX_DIR` before `/proc/self/exe` so native Black and White launch properly, the Mac and iOS `libntr` kits include the updated single-screen scene engine and SDK `.tbd` stubs, and iOS now checks `pokemon-ds-wide-ios.ipa` for updates instead of the macOS download.
+- **Windows: Put On My Switch finds 3DS dumps with accented filenames.** FullDex writes `game/rom.txt` directly in UTF-8 instead of through `cmd.exe`, fixing 3DS dumps with accents in their filename or folder path.
+- **Android dual-screen handhelds: DUAL SCREEN WIDE mode** (#340). When the DS bottom screen is shown on the second display, merged menus keep the top screen alone in widescreen on the main display instead of shrinking or duplicating the bottom screen.
+- **Android: Ultra Sun single-screen dialogue expands cleanly in edge-to-edge mode.** Keeps full edge-to-edge cutout geometry so touch controls stay aligned, and expands top-screen-only dialogue scenes to full width when playing with a controller.
 
 ## FullDex 1.9.1 (9 December 2026)
 
