@@ -180,6 +180,8 @@ class BuildScript(unittest.TestCase):
         self.assertGreaterEqual(text.count('bundle_version.py --check'), 2)
         self.assertIn('<key>CFBundleIdentifier</key><string>io.github.mamesj.pokemonds</string>', text)
 
+    @unittest.skipIf(os.name == "nt" or sys.platform.startswith(("msys", "cygwin")),
+                     "the iOS build heredoc is exercised on macOS and Linux")
     def test_plist_template_renders(self):
         # Render just the heredoc the way bash does, with the values --shell prints.
         with open(os.path.join(ROOT, 'tools', 'ios', 'build_all.sh'), encoding='utf-8') as f:
