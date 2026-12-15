@@ -15,7 +15,7 @@
 #pragma once
 // (its system headers are included by n3ds.h, before namespace N3ds)
 
-inline const char* kNativeMacToolsUrl = "https://github.com/mamesj/fulldex/releases/download/fulldex-native-builder-1.9.2/FullDex-Native-Builder-1.9.2-mac.tar.xz";
+inline const char* kNativeMacToolsUrl = "https://github.com/mamesj/fulldex/releases/download/fulldex-native-builder-1.9.3/FullDex-Native-Builder-1.9.3-mac.tar.xz";
 
 // (as n3ds_setup.h: one game library per game, whatever the ROM's language)
 inline std::string NativeFolder(const std::string& code)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Add cache refresh helpers and checksums to a Native Builder release staging directory.
+# Check packages and add checksums to a Native Builder release staging directory.
 set -euo pipefail
 
 if [[ $# != 2 || ! $2 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -22,10 +22,5 @@ done
 packages=(FullDex-Native-*-"$version"*.zip FullDex-Native-*-"$version"*.tar.xz)
 python3 "$tools/check_native_kit_archives.py" "${packages[@]}"
 
-cp -- "$tools/refresh/Refresh-Native-Builder.sh" .
-awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' \
-    "$tools/refresh/Refresh-Native-Builder-Windows.cmd" > Refresh-Native-Builder-Windows.cmd
-
-sha256sum -- "${packages[@]}" \
-    Refresh-Native-Builder.sh Refresh-Native-Builder-Windows.cmd > SHA256SUMS.txt.tmp
+sha256sum -- "${packages[@]}" > SHA256SUMS.txt.tmp
 mv -- SHA256SUMS.txt.tmp SHA256SUMS.txt

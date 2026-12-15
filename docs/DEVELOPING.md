@@ -566,11 +566,10 @@ bash tools/native/stage_builder_release.sh path/to/staging 1.9.3
 ```
 
 Staging checks every kit for standalone archives and verifies the Windows
-builder entry points. It copies both cache refresh helpers
-into the staging directory and includes them in `SHA256SUMS.txt`.
+builder entry points. It writes a `SHA256SUMS.txt` for the staged packages.
 
 Before publishing, extract the staged kits to a fresh directory and run the
 launcher builder with a local test ROM. Keep ROMs and generated game code off CI
-and out of release assets. Upload the staged packages, both refresh helpers and
+and out of release assets. Upload the staged packages and
 the checksum manifest to the versioned Native Builder GitHub release. Link to
 that release from the app release notes when it changes builder versions.

@@ -1,6 +1,10 @@
 # Changelog
 
 
+## FullDex 1.9.3 (15 December 2026)
+
+- **Native DS Builder:** The launcher automatically downloads the repaired tools when building a game. Fixes Windows and Linux builds for this PC and for Switch.
+
 ## FullDex 1.9.2 (14 December 2026)
 
 - **The Discord link works again** (#333). The About page and Support FullDex's QR code use the new invite, which doesn't expire.

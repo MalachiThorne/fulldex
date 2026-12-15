@@ -21,10 +21,10 @@
 #include "n3ds_texpacks.h" // (a 3DS game's HD Texture Pack, kind 5, as on Windows; #266)
 #include "n3ds_ios_files.h" // (Put On My iPhone's headers and runtime, as on Windows)
 
-inline const char* kNativeLinuxToolsUrl = "https://github.com/mamesj/fulldex/releases/download/fulldex-native-builder-1.9.2/FullDex-Native-Builder-1.9.2-linux.tar.xz";
+inline const char* kNativeLinuxToolsUrl = "https://github.com/mamesj/fulldex/releases/download/fulldex-native-builder-1.9.3/FullDex-Native-Builder-1.9.3-linux.tar.xz";
 // (Put On My Phone and Put On My iPhone for the native DS games: the Windows kit's Android and iPhone parts (the NDK's
 // headers and libraries, the libntr kits, eidos and its iPhone kit, Black's SDL), downloaded the first time; mobile-kit)
-inline const char* kNativeLinuxMobileKitUrl = "https://github.com/mamesj/fulldex/releases/download/fulldex-native-builder-1.9.2/FullDex-Native-MobileKit-1.9.2-linux.tar.xz";
+inline const char* kNativeLinuxMobileKitUrl = "https://github.com/mamesj/fulldex/releases/download/fulldex-native-builder-1.9.3/FullDex-Native-MobileKit-1.9.3-linux.tar.xz";
 // (Put On My Switch: the Switch kit for Linux, downloaded the first time it is used; the tools folder's switch-kit)
 // (3DS games: the FullDex Builder for Linux, kinds 1, 2 and 3)
 inline const char* k3dsLinuxToolsUrl = "https://github.com/mamesj/fulldex/releases/download/fulldex-builder-1.9.1/FullDex-Builder-1.9.1-linux.tar.xz";
@@ -46,7 +46,7 @@ inline bool SetupHaveTools(const std::string& appDir)
     std::getline(f, got);
     return got == k3dsLinuxToolsUrl;
 }
-inline const char* kNativeLinuxSwitchKitUrl = "https://github.com/mamesj/fulldex/releases/download/fulldex-native-builder-1.9.2/FullDex-Native-SwitchKit-1.9.2-linux.tar.xz";
+inline const char* kNativeLinuxSwitchKitUrl = "https://github.com/mamesj/fulldex/releases/download/fulldex-native-builder-1.9.3/FullDex-Native-SwitchKit-1.9.3-linux.tar.xz";
 
 // (as n3ds_setup.h: one program per game, whatever the ROM's language)
 inline std::string NativeFolder(const std::string& code)
