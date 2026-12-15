@@ -556,3 +556,17 @@ implying it passed.
 - `tools/pc/README.txt`: the PC/Steam Deck download instructions.
 - `CHANGELOG.md`: release history.
 - `.github/ISSUE_TEMPLATE/`: bug and feature forms.
+
+### Verify Native Builder packages
+
+Before uploading the Windows native kit and Linux Switch kit, verify the
+finished archives. This catches thin static libraries that refer to object
+files outside the package.
+
+```sh
+python3 tools/native/check_native_kit_archives.py path/to/WinKit.zip path/to/SwitchKit.tar.xz
+```
+
+Then extract the exact packages into a fresh directory and run the launcher
+builder for a local test ROM. Keep ROMs and generated game code off CI and out
+of release artifacts.
