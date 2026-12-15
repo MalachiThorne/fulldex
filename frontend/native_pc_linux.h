@@ -187,6 +187,13 @@ inline bool NativeHaveSwitchKit(const std::string& appDir)
     for (const char* f : { "/switch.ld", "/bin/elf2nro", "/lib/libnx.a", "/icon.jpg" })
         if (!std::filesystem::is_regular_file(k + f, ec)) return false;
     if (const char* e = getenv("FULLDEX_NATIVE_TOOLS")) if (*e) return true;
+    // The original 1.9.2 kit cached thin archives at this same download URL.
+    for (const char* f : { "/plat/lib/libsim.a", "/hgss/lib/heartgold/libsim.a", "/hgss/lib/soulsilver/libsim.a" }) {
+        std::ifstream archive(k + f, std::ios::binary);
+        char magic[8];
+        if (!archive.read(magic, sizeof(magic)) || std::string(magic, sizeof(magic)) != "!<arch>\n")
+            return false;
+    }
     std::ifstream f(k + "/fulldex-switchkit.txt");
     std::string got;
     std::getline(f, got);
