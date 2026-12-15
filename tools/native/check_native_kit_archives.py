@@ -28,6 +28,17 @@ def archive_members(path):
 def check(path):
     count = 0
     errors = []
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            names = set(archive.namelist())
+        if "windows-kit/plat/lib/libsim.a" in names:
+            required = {
+                "plat/plat_build_win.py",
+                "hgss/hgss_build_win.py",
+                "windows-kit/eidos/fulldex/native_build.py",
+                "windows-kit/llvm-mingw/bin/x86_64-w64-mingw32-clang.exe",
+            }
+            errors.extend(f"{path}: missing {name}" for name in sorted(required - names))
     with archive_members(path) as members:
         for name, stream in members:
             count += 1
