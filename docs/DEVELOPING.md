@@ -557,16 +557,20 @@ implying it passed.
 - `CHANGELOG.md`: release history.
 - `.github/ISSUE_TEMPLATE/`: bug and feature forms.
 
-### Verify Native Builder packages
+### Stage a Native Builder release
 
-Before uploading the Windows native kit and Linux Switch kit, verify the
-finished archives. This catches thin static libraries that refer to object
-files outside the package.
+Put the finished packages for one version in a dedicated staging directory, then run:
 
 ```sh
-python3 tools/native/check_native_kit_archives.py path/to/WinKit.zip path/to/SwitchKit.tar.xz
+bash tools/native/stage_builder_release.sh path/to/staging 1.9.3
 ```
 
-Then extract the exact packages into a fresh directory and run the launcher
-builder for a local test ROM. Keep ROMs and generated game code off CI and out
-of release artifacts.
+Staging checks the Windows native and Linux Switch kits for standalone archives
+and checks the Windows builder entry points. It copies both cache refresh helpers
+into the staging directory and includes them in `SHA256SUMS.txt`.
+
+Before publishing, extract the staged kits to a fresh directory and run the
+launcher builder with a local test ROM. Keep ROMs and generated game code off CI
+and out of release assets. Upload the staged packages, both refresh helpers and
+the checksum manifest to the versioned Native Builder GitHub release. Link to
+that release from the app release notes when it changes builder versions.
