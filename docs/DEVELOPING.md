@@ -565,8 +565,8 @@ Put the finished packages for one version in a dedicated staging directory, then
 bash tools/native/stage_builder_release.sh path/to/staging 1.9.3
 ```
 
-Staging checks the Windows native and Linux Switch kits for standalone archives
-and checks the Windows builder entry points. It copies both cache refresh helpers
+Staging checks every kit for standalone archives and verifies the Windows
+builder entry points. It copies both cache refresh helpers
 into the staging directory and includes them in `SHA256SUMS.txt`.
 
 Before publishing, extract the staged kits to a fresh directory and run the
