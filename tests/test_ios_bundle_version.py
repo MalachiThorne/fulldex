@@ -188,9 +188,9 @@ class BuildScript(unittest.TestCase):
         self.assertIsNotNone(m)
         out = subprocess.run([sys.executable, TOOL, '--shell'], capture_output=True, text=True, cwd=ROOT)
         script = out.stdout + 'PLATFORM=iPhoneOS\nMIN_IOS=14.0\nICONS=\nGBA_DOCS=\ncat <<PLIST\n' + m.group(1) + '\nPLIST\n'
-        r = subprocess.run(['bash', '-c', script], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        info = plistlib.loads(r.stdout.encode())
+        r = subprocess.run(['bash', '-s'], input=script.encode('utf-8'), capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stderr.decode(errors='replace'))
+        info = plistlib.loads(r.stdout)
         self.assertEqual(info['CFBundleShortVersionString'], bv.version_h(ROOT))
         self.assertEqual(info['CFBundleVersion'], str(bv.build_number(bv.version_h(ROOT))))
 
